@@ -324,6 +324,7 @@ function woodson_render_footer(string $basePath = '', string $extraScriptsHtml =
     </aside>
 
     <script src="<?= $bp ?>assets/js/woodson.js?v=<?= urlencode(WOODSON_VERSION) ?>"></script>
+    <script src="<?= $bp ?>assets/js/pwa-install.js?v=<?= urlencode(WOODSON_VERSION) ?>" defer></script>
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {

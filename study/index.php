@@ -391,6 +391,7 @@ $v = urlencode(WOODSON_VERSION);
     <script src="study-more-data.js?v=<?= $v ?>"></script>
     <script src="study-expert-data.js?v=<?= $v ?>"></script>
     <script src="study.js?v=<?= $v ?>"></script>
+    <script src="../assets/js/pwa-install.js?v=<?= $v ?>" defer></script>
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
