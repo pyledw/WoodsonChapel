@@ -20,6 +20,14 @@ PORT=8085 docker compose up -d --build
 
 User accounts, leaderboard progress, and cached Bible verses are persisted in the `woodson_study_data` Docker volume (`/var/www/html/study/data`).
 
+## Deploy with Portainer
+
+1. In Portainer, go to **Stacks** → **Add stack**.
+2. Choose **Repository** as the build method.
+3. Enter this GitHub repository URL and branch (`main`), with **Compose path** set to `docker-compose.yml`.
+4. (Optional) Under **Environment variables**, add `PORT` (e.g. `8080`) if you want to override the default host port.
+5. Click **Deploy the stack**. Portainer will build the image from `Dockerfile`, attach the `woodson_study_data` persistent volume, and monitor container health via the built-in `HEALTHCHECK`.
+
 ## Push to GitHub
 
 Create an empty repository on GitHub, then run:
