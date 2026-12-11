@@ -11,6 +11,7 @@
     var LESSER = window.WOODSON_STUDY_LESSER || { questions: [] };
     var MORE = window.WOODSON_STUDY_MORE || { questions: [] };
     var EXPERT = window.WOODSON_STUDY_EXPERT || { questions: [] };
+    var PACK = window.WOODSON_STUDY_PACK || { questions: [] };
     if (!DATA || !EXTRA) return;
 
     var STORAGE_PROG = 'woodson_study_guest_progress_v3';
@@ -33,7 +34,8 @@
         PILLARS.questions || [],
         LESSER.questions || [],
         MORE.questions || [],
-        EXPERT.questions || []
+        EXPERT.questions || [],
+        PACK.questions || []
     );
 
     var DIFFICULTY_LEVELS = [
@@ -44,20 +46,24 @@
     ];
 
     var UNIT_META = [
-        { id: 'pillars', icon: '&#127963;', title: 'Pillars of the Faith', desc: 'Plan of Salvation, Scripture authority, one church & Christ as Head' },
-        { id: 'bookpoints', icon: '&#128218;', title: '66 Books of the Bible', desc: 'OT/NT identification, sections, themes & deep book details' },
+        { id: 'bookpoints', icon: '&#128218;', title: '66 Books of the Bible', desc: 'OT/NT, sections, book order, topics, authors & deep details' },
+        { id: 'jesus', icon: '&#10013;', title: 'Life & Teachings of Jesus', desc: 'Gospels, miracles, parables & the resurrection' },
+        { id: 'ot', icon: '&#127757;', title: 'Old Testament Story', desc: 'Creation, Noah, Abraham, Moses, David & Prophets' },
+        { id: 'miracles', icon: '&#10024;', title: 'Miracles & Parables', desc: 'Water to wine, Good Samaritan, Prodigal Son & Mount Carmel' },
         { id: 'lesser', icon: '&#128269;', title: 'Lesser Known Facts', desc: 'Rarely studied passages — Moses on the road to Egypt, Ehud, Eutychus & more' },
+        { id: 'paul', icon: '&#9973;', title: 'Life of Paul & Journeys', desc: 'Damascus Road, missionary journeys, Ephesus, Rome & Roman trial' },
+        { id: 'judges', icon: '&#128737;', title: 'Joshua, Judges & Conquest', desc: 'Jericho, Rahab, Gideon’s 300, Samson, Deborah & Caleb' },
+        { id: 'covenants', icon: '&#128591;', title: 'Sermons, Prayers & Covenants', desc: 'Noah’s rainbow, Sinai, Beatitudes, Davidic & New Covenants' },
+        { id: 'revelation', icon: '&#128293;', title: 'Revelation & Prophecy', desc: 'Seven churches of Asia, Alpha & Omega, Lamb & New Jerusalem' },
         { id: 'women', icon: '&#127801;', title: 'Women of the Bible', desc: 'Ruth, Esther, Deborah, Abigail, Lydia, Priscilla & Phoebe' },
         { id: 'wisdom', icon: '&#128214;', title: 'Psalms & Wisdom', desc: 'Proverbs, Job, Ecclesiastes, Psalm 23, Psalm 51 & Psalm 119' },
         { id: 'geography', icon: '&#129517;', title: 'Geography & Journeys', desc: 'Jordan River, Damascus Road, Capernaum, Malta, Antioch & Mount Nebo' },
-        { id: 'worship', icon: '&#127926;', title: 'Worship & Church Life', desc: 'Five acts of worship, Lord’s Supper, singing, elders & deacons' },
-        { id: 'miracles', icon: '&#10024;', title: 'Miracles & Parables', desc: 'Water to wine, Good Samaritan, Prodigal Son & Mount Carmel' },
         { id: 'prophets', icon: '&#128081;', title: 'Prophets & Kings', desc: 'Saul, Solomon, Elijah, Isaiah, Daniel, Jeremiah & Jonah' },
-        { id: 'books', icon: '&#128214;', title: 'How the Bible is Built', desc: '66 books, Old & New Testaments, and divisions' },
-        { id: 'ot', icon: '&#127757;', title: 'Old Testament Story', desc: 'Creation, Noah, Abraham, Moses, David & Prophets' },
-        { id: 'jesus', icon: '&#10013;', title: 'Life & Teachings of Jesus', desc: 'Gospels, miracles, parables & the resurrection' },
-        { id: 'church', icon: '&#128293;', title: 'The Early Church', desc: 'Acts, Pentecost, Paul & the Fruit of the Spirit' },
+        { id: 'church', icon: '&#128293;', title: 'The Early Church', desc: 'Acts, Pentecost, Stephen, Cornelius & the Fruit of the Spirit' },
         { id: 'characters', icon: '&#128101;', title: 'Characters of the Bible', desc: 'Foundational figures & deeper cuts like Melchizedek, Lydia & Onesimus' },
+        { id: 'worship', icon: '&#127926;', title: 'Worship & Church Life', desc: 'Five acts of worship, Lord’s Supper, singing, elders & deacons' },
+        { id: 'pillars', icon: '&#127963;', title: 'Pillars of the Faith', desc: 'Plan of Salvation, Scripture authority, one church & Christ as Head' },
+        { id: 'books', icon: '&#128214;', title: 'How the Bible is Built', desc: '66 books, Old & New Testaments, and divisions' },
         { id: 'verses', icon: '&#128220;', title: 'Core Verses & People', desc: 'John 3:16, Psalm 23, 2 Timothy 3:16 & key figures' }
     ];
 
@@ -486,8 +492,9 @@
         document.getElementById('bannerLevelNum').textContent = String(lv.level);
         document.getElementById('bannerXpFill').style.width = lv.intoLevel + '%';
         document.getElementById('bannerXpText').textContent = lv.intoLevel + ' / 100 XP to Level ' + (lv.level + 1);
-        var totalDynamicBookQs = (EXTRA.booksKeyPoints ? EXTRA.booksKeyPoints.length * 3 : 0);
-        var totalAvailableQs = ALL_QUESTIONS.length + totalDynamicBookQs;
+        var totalDynamicBookQs = (EXTRA.booksKeyPoints ? EXTRA.booksKeyPoints.length * 8 : 0);
+        var totalDynamicCharQs = (EXTRA.characters ? EXTRA.characters.length * 4 : 0);
+        var totalAvailableQs = ALL_QUESTIONS.length + totalDynamicBookQs + totalDynamicCharQs;
         document.getElementById('bannerUnitsText').textContent =
             progress.completedUnits.length + ' / ' + UNIT_META.length + ' Categories · ' + totalAvailableQs + ' Questions';
 
