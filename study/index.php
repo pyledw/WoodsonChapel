@@ -13,7 +13,11 @@ $v = urlencode(WOODSON_VERSION);
     <meta name="robots" content="noindex, nofollow">
     <title>Bible Basics Game — Woodson Chapel</title>
     <meta name="description" content="A fun, mobile-friendly Bible Basics trivia game with Pillars of the Faith, 66-book challenges, Bible characters, timed Lightning Blitz, and overall leaderboard.">
-    <link rel="icon" href="../assets/img/favicon.ico">
+    <link rel="icon" href="../assets/img/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="../assets/img/favicon-32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="../assets/img/apple-touch-icon.png">
+    <link rel="manifest" href="../manifest.webmanifest?v=<?= $v ?>">
+    <meta name="apple-mobile-web-app-title" content="Woodson Study">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -387,5 +391,12 @@ $v = urlencode(WOODSON_VERSION);
     <script src="study-more-data.js?v=<?= $v ?>"></script>
     <script src="study-expert-data.js?v=<?= $v ?>"></script>
     <script src="study.js?v=<?= $v ?>"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', function () {
+                navigator.serviceWorker.register('../sw.js').catch(function () {});
+            });
+        }
+    </script>
 </body>
 </html>

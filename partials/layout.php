@@ -44,6 +44,14 @@ function woodson_render_header(string $activePage = 'home', string $pageTitle = 
     <title><?= $fullTitle ?></title>
     <meta name="description" content="<?= htmlspecialchars($desc, ENT_QUOTES, 'UTF-8') ?>">
     <link rel="icon" href="<?= $bp ?>assets/img/favicon.ico">
+    <link rel="icon" href="<?= $bp ?>assets/img/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="<?= $bp ?>assets/img/favicon-32.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="<?= $bp ?>assets/img/apple-touch-icon.png">
+    <link rel="manifest" href="<?= $bp ?>manifest.webmanifest?v=<?= urlencode(WOODSON_VERSION) ?>">
+    <meta name="theme-color" content="#243649">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Woodson Chapel">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Lora:ital,wght@0,400;0,600;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -316,6 +324,13 @@ function woodson_render_footer(string $basePath = '', string $extraScriptsHtml =
     </aside>
 
     <script src="<?= $bp ?>assets/js/woodson.js?v=<?= urlencode(WOODSON_VERSION) ?>"></script>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', function () {
+                navigator.serviceWorker.register('<?= $bp ?>sw.js').catch(function () {});
+            });
+        }
+    </script>
     <?= $extraScriptsHtml ?>
 </body>
 </html>

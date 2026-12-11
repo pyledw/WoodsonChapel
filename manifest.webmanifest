@@ -1,0 +1,72 @@
+{
+  "name": "Woodson Chapel Church of Christ",
+  "short_name": "Woodson Chapel",
+  "description": "Woodson Chapel Church of Christ in Nashville, TN — service times, classes, ministries, and the interactive Bible Basics Study Game.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f7f4ee",
+  "theme_color": "#243649",
+  "icons": [
+    {
+      "src": "/assets/img/pwa-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/img/pwa-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/img/pwa-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Bible Basics Study Game",
+      "short_name": "Study Game",
+      "description": "Play the interactive Bible Basics trivia game and 66 Books challenge",
+      "url": "/study/",
+      "icons": [
+        {
+          "src": "/assets/img/pwa-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Plan a Visit",
+      "short_name": "Visit",
+      "description": "Sunday & Wednesday worship times and directions",
+      "url": "/visit.php",
+      "icons": [
+        {
+          "src": "/assets/img/pwa-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Events & Watch",
+      "short_name": "Events",
+      "description": "Upcoming church events and weekly schedule",
+      "url": "/events.php",
+      "icons": [
+        {
+          "src": "/assets/img/pwa-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

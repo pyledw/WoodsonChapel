@@ -10,9 +10,12 @@ DirectoryIndex index.php
     RewriteRule ^([a-zA-Z0-9_-]+)/?$ $1.php [QSA,L]
 </IfModule>
 
-# Prevent stale HTML/PHP pages from being cached so versioned CSS/JS URLs always load fresh
+# PWA manifest MIME type
+AddType application/manifest+json .webmanifest
+
+# Prevent stale HTML/PHP pages and Service Worker from being cached
 <IfModule mod_headers.c>
-    <FilesMatch "\.(php|html?)$">
+    <FilesMatch "\.(php|html?|webmanifest)$|^sw\.js$">
         Header set Cache-Control "no-cache, no-store, must-revalidate"
         Header set Pragma "no-cache"
         Header set Expires "0"
