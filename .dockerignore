@@ -1,0 +1,9 @@
+.git
+.gitignore
+Dockerfile
+docker-compose.yml
+README.md
+study/data/*.sqlite
+study/data/*.sqlite-*
+study/data/progress.json
+study/data/verse_cache/

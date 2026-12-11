@@ -1,0 +1,13 @@
+services:
+  woodson-web:
+    build: .
+    container_name: woodson-chapel
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:80"
+    volumes:
+      # Persist SQLite user credentials, progress, and cached Bible verses
+      - woodson_study_data:/var/www/html/study/data
+
+volumes:
+  woodson_study_data:

@@ -1,0 +1,1146 @@
+/**
+ * Woodson Bible Basics — Standalone Mobile-First Study App Controller (V3)
+ * Google OAuth authentication + Full Overall Leaderboard + Characters of the Bible + 66 Books Key Points.
+ */
+(function () {
+    'use strict';
+
+    var DATA = window.WOODSON_STUDY_DATA;
+    var EXTRA = window.WOODSON_STUDY_EXTRA;
+    var PILLARS = window.WOODSON_STUDY_PILLARS || { questions: [] };
+    if (!DATA || !EXTRA) return;
+
+    var STORAGE_PROG = 'woodson_study_guest_progress_v3';
+    var ALL_QUESTIONS = DATA.questions.concat(EXTRA.characterQuestions || [], PILLARS.questions || []);
+
+    var UNIT_META = [
+        { id: 'pillars', icon: '&#127963;', title: 'Pillars of the Faith', desc: 'Plan of Salvation, Scripture authority, one church & Christ as Head' },
+        { id: 'worship', icon: '&#127926;', title: 'Worship & Church Life', desc: 'Five acts of worship, Lord’s Supper, singing, elders & deacons' },
+        { id: 'miracles', icon: '&#10024;', title: 'Miracles & Parables', desc: 'Water to wine, Good Samaritan, Prodigal Son & Mount Carmel' },
+        { id: 'prophets', icon: '&#128081;', title: 'Prophets & Kings', desc: 'Saul, Solomon, Elijah, Isaiah, Daniel, Jeremiah & Jonah' },
+        { id: 'books', icon: '&#128214;', title: 'How the Bible is Built', desc: '66 books, Old & New Testaments, and divisions' },
+        { id: 'ot', icon: '&#127757;', title: 'Old Testament Story', desc: 'Creation, Noah, Abraham, Moses, David & Prophets' },
+        { id: 'jesus', icon: '&#10013;', title: 'Life & Teachings of Jesus', desc: 'Gospels, miracles, parables & the resurrection' },
+        { id: 'church', icon: '&#128293;', title: 'The Early Church', desc: 'Acts, Pentecost, Paul & the Fruit of the Spirit' },
+        { id: 'characters', icon: '&#128101;', title: 'Characters of the Bible', desc: 'Foundational figures & deeper cuts like Melchizedek, Lydia & Onesimus' },
+        { id: 'verses', icon: '&#128220;', title: 'Core Verses & People', desc: 'John 3:16, Psalm 23, 2 Timothy 3:16 & key figures' }
+    ];
+
+    var LEVEL_TITLES = ['Seeker', 'Explorer', 'Student', 'Disciple', 'Scholar', 'Bible Master'];
+
+    function defaultProgress() {
+        return {
+            xp: 0,
+            answered: 0,
+            correct: 0,
+            streak: 0,
+            bestStreak: 0,
+            perfectRounds: 0,
+            booksSorted: 0,
+            booksStudied: [],
+            completedUnits: []
+        };
+    }
+
+    var authUser = null; // { id, name, picture } when signed in via OAuth
+    var progress = defaultProgress();
+
+    function loadGuestLocal() {
+        try {
+            var raw = localStorage.getItem(STORAGE_PROG);
+            if (raw) {
+                progress = Object.assign(defaultProgress(), JSON.parse(raw));
+                if (!Array.isArray(progress.completedUnits)) progress.completedUnits = [];
+                if (!Array.isArray(progress.booksStudied)) progress.booksStudied = [];
+            }
+        } catch (e) {}
+    }
+
+    function saveGuestLocal() {
+        try {
+            localStorage.setItem(STORAGE_PROG, JSON.stringify(progress));
+        } catch (e) {}
+    }
+
+    function syncProgress() {
+        saveGuestLocal();
+        renderAllProgress();
+        if (!authUser) return;
+
+        fetch('api.php?action=save', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ progress: progress })
+        }).catch(function () {});
+    }
+
+    // --- OAuth Session Check & Google Identity Services ---
+    function fetchMe() {
+        return fetch('api.php?action=me', { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (res && res.ok && res.authenticated && res.user) {
+                    authUser = res.user;
+                    progress = Object.assign(defaultProgress(), res.progress || {});
+                    if (!Array.isArray(progress.completedUnits)) progress.completedUnits = [];
+                    if (!Array.isArray(progress.booksStudied)) progress.booksStudied = [];
+                    saveGuestLocal();
+                } else {
+                    authUser = null;
+                    loadGuestLocal();
+                }
+                renderAllProgress();
+                return res;
+            })
+            .catch(function () {
+                loadGuestLocal();
+                renderAllProgress();
+            });
+    }
+
+    // --- Standalone Auth (Login / Register / Logout) ---
+    var authMode = 'login';
+    var authForm = document.getElementById('authForm');
+    var authTabLogin = document.getElementById('authTabLogin');
+    var authTabRegister = document.getElementById('authTabRegister');
+    var authDisplayNameWrap = document.getElementById('authDisplayNameWrap');
+    var authConfirmWrap = document.getElementById('authConfirmWrap');
+    var authSubmitBtn = document.getElementById('authSubmitBtn');
+    var authPasswordInput = document.getElementById('authPassword');
+
+    function setAuthMode(mode) {
+        authMode = mode === 'register' ? 'register' : 'login';
+        if (authTabLogin) authTabLogin.classList.toggle('is-active', authMode === 'login');
+        if (authTabRegister) authTabRegister.classList.toggle('is-active', authMode === 'register');
+        if (authDisplayNameWrap) authDisplayNameWrap.hidden = authMode !== 'register';
+        if (authConfirmWrap) authConfirmWrap.hidden = authMode !== 'register';
+        if (authSubmitBtn) authSubmitBtn.textContent = authMode === 'register' ? 'Create Account' : 'Sign In';
+        if (authPasswordInput) authPasswordInput.setAttribute('autocomplete', authMode === 'register' ? 'new-password' : 'current-password');
+        var errEl = document.getElementById('loginError');
+        if (errEl) errEl.hidden = true;
+    }
+
+    if (authTabLogin) authTabLogin.addEventListener('click', function () { setAuthMode('login'); });
+    if (authTabRegister) authTabRegister.addEventListener('click', function () { setAuthMode('register'); });
+
+    function handleAuthSubmit(e) {
+        e.preventDefault();
+        var errEl = document.getElementById('loginError');
+        if (errEl) errEl.hidden = true;
+
+        var username = (document.getElementById('authUsername').value || '').trim();
+        var displayName = (document.getElementById('authDisplayName').value || '').trim();
+        var password = document.getElementById('authPassword').value || '';
+        var confirmPw = document.getElementById('authConfirmPassword').value || '';
+
+        if (authMode === 'register' && password !== confirmPw) {
+            showLoginError('Passwords do not match.');
+            return;
+        }
+
+        if (authSubmitBtn) authSubmitBtn.disabled = true;
+        var endpoint = authMode === 'register' ? 'api.php?action=register' : 'api.php?action=login';
+        var payload = authMode === 'register'
+            ? { username: username, display_name: displayName || username, password: password, progress: progress }
+            : { username: username, password: password };
+
+        fetch(endpoint, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (!res || !res.ok) {
+                    throw new Error((res && res.error) || 'Authentication failed.');
+                }
+                authUser = res.user;
+                progress = Object.assign(defaultProgress(), res.progress || {});
+                if (!Array.isArray(progress.completedUnits)) progress.completedUnits = [];
+                if (!Array.isArray(progress.booksStudied)) progress.booksStudied = [];
+                saveGuestLocal();
+                renderAllProgress();
+                closeLoginModal();
+                loadLeaderboard();
+                if (authForm) authForm.reset();
+            })
+            .catch(function (err) {
+                showLoginError(err.message || 'Could not sign in. Please try again.');
+            })
+            .finally(function () {
+                if (authSubmitBtn) authSubmitBtn.disabled = false;
+            });
+    }
+
+    if (authForm) authForm.addEventListener('submit', handleAuthSubmit);
+
+    function signOutUser() {
+        fetch('api.php?action=logout', { method: 'POST', credentials: 'same-origin' })
+            .finally(function () {
+                authUser = null;
+                progress = defaultProgress();
+                renderAllProgress();
+                loadLeaderboard();
+            });
+    }
+
+    function showLoginError(msg) {
+        var el = document.getElementById('loginError');
+        if (el) {
+            el.textContent = msg;
+            el.hidden = false;
+        }
+    }
+
+    // --- Overall Leaderboard (ALL tracked users) ---
+    function loadLeaderboard() {
+        var box = document.getElementById('leaderboardList');
+        var meta = document.getElementById('leaderboardTotalMeta');
+        if (!box) return;
+
+        fetch('api.php?action=leaderboard', { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (!res || !res.ok || !res.leaders || !res.leaders.length) {
+                    if (meta) meta.textContent = 'No tracked learners yet — sign in with Google to be #1!';
+                    box.innerHTML = '<p class="leaderboard-empty">Sign in with Google and earn XP to appear on the overall leaderboard!</p>';
+                    return;
+                }
+                if (meta) {
+                    meta.textContent = 'Showing all ' + res.totalUsers + ' tracked learner' + (res.totalUsers === 1 ? '' : 's') + ' ranked by overall XP.';
+                }
+                box.innerHTML = '';
+                res.leaders.forEach(function (row) {
+                    var div = document.createElement('div');
+                    div.className = 'lb-row' + (row.isMe ? ' is-me' : '');
+
+                    var rankText = row.rank <= 3 ? ['&#129351;', '&#129352;', '&#129353;'][row.rank - 1] : ('#' + row.rank);
+                    var avatarHtml = row.picture
+                        ? '<img src="' + escapeAttr(row.picture) + '" alt="" referrerpolicy="no-referrer">'
+                        : escapeHtml((row.username || 'L').charAt(0).toUpperCase());
+
+                    div.innerHTML =
+                        '<span class="lb-rank' + (row.rank <= 3 ? ' top-3' : '') + '">' + rankText + '</span>' +
+                        '<span class="lb-avatar">' + avatarHtml + '</span>' +
+                        '<span class="lb-info">' +
+                            '<span class="lb-name">' + escapeHtml(row.username) + (row.isMe ? ' (You)' : '') + '</span>' +
+                            '<span class="lb-sub">' + row.accuracy + '% acc · &#128293; ' + row.bestStreak + ' · ' + row.booksStudiedCount + '/66 books</span>' +
+                        '</span>' +
+                        '<span class="lb-score">' +
+                            '<span class="lb-xp">' + row.xp + ' XP</span>' +
+                            '<span class="lb-lvl">Lvl ' + row.level + '</span>' +
+                        '</span>';
+                    box.appendChild(div);
+                });
+            })
+            .catch(function () {
+                box.innerHTML = '<p class="leaderboard-empty">Could not load leaderboard right now.</p>';
+            });
+    }
+
+    function escapeHtml(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function escapeAttr(s) {
+        return escapeHtml(s).replace(/"/g, '&quot;');
+    }
+
+    // =========================================================================
+    // CLICKABLE SCRIPTURE VERSE READER (PUBLIC DOMAIN: WEB & KJV)
+    // =========================================================================
+    var VERSE_BOOKS_PATTERN =
+        '(?:1\\s*Samuel|2\\s*Samuel|1\\s*Kings|2\\s*Kings|1\\s*Chronicles|2\\s*Chronicles|' +
+        '1\\s*Corinthians|2\\s*Corinthians|1\\s*Thessalonians|2\\s*Thessalonians|' +
+        '1\\s*Timothy|2\\s*Timothy|1\\s*Peter|2\\s*Peter|1\\s*John|2\\s*John|3\\s*John|' +
+        '1\\s*Sam|2\\s*Sam|1\\s*Kgs|2\\s*Kgs|1\\s*Chr|2\\s*Chr|1\\s*Cor|2\\s*Cor|' +
+        '1\\s*Thess|2\\s*Thess|1\\s*Tim|2\\s*Tim|1\\s*Pet|2\\s*Pet|' +
+        'Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|Ezra|Nehemiah|Esther|' +
+        'Job|Psalms|Psalm|Proverbs|Ecclesiastes|Song of Solomon|Isaiah|Jeremiah|Lamentations|' +
+        'Ezekiel|Daniel|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|' +
+        'Zechariah|Malachi|Matthew|Mark|Luke|John|Acts|Romans|Galatians|Ephesians|Philippians|' +
+        'Colossians|Titus|Philemon|Hebrews|James|Jude|Revelation|' +
+        'Gen|Exod|Exo|Lev|Num|Deut|Josh|Judg|Neh|Esth|Psa|Ps|Prov|Eccl|Isa|Jer|Lam|Ezek|Dan|' +
+        'Hos|Mic|Nah|Hab|Zeph|Hag|Zech|Mal|Matt|Rom|Gal|Eph|Phil|Col|Phlm|Heb|Jas|Rev)';
+
+    var VERSE_REGEX = new RegExp('\\b(' + VERSE_BOOKS_PATTERN + ')\\.?\\s+(\\d{1,3}:\\d{1,3}(?:[\\-–—]\\d{1,3})?)', 'gi');
+
+    function linkifyScripture(text) {
+        if (!text) return '';
+        var str = String(text);
+        var out = '';
+        var lastIdx = 0;
+        VERSE_REGEX.lastIndex = 0;
+        var match;
+        while ((match = VERSE_REGEX.exec(str)) !== null) {
+            out += escapeHtml(str.slice(lastIdx, match.index));
+            var fullRef = match[0];
+            out += '<button type="button" class="verse-link" data-verse="' + escapeAttr(fullRef) + '" title="Read ' + escapeAttr(fullRef) + '">&#128214; ' + escapeHtml(fullRef) + '</button>';
+            lastIdx = VERSE_REGEX.lastIndex;
+        }
+        out += escapeHtml(str.slice(lastIdx));
+        return out;
+    }
+
+    var verseOverlay = document.getElementById('verseOverlay');
+    var verseModalRef = document.getElementById('verseModalRef');
+    var verseModalBody = document.getElementById('verseModalBody');
+    var verseModalMeta = document.getElementById('verseModalMeta');
+    var verseTransBtns = document.querySelectorAll('.verse-trans-btn');
+    var currentVerseRef = '';
+    var currentVerseTrans = 'web';
+    var verseMemCache = {};
+
+    try {
+        var savedTrans = localStorage.getItem('woodson_verse_trans');
+        if (savedTrans === 'kjv' || savedTrans === 'web') currentVerseTrans = savedTrans;
+    } catch (e) {}
+
+    function updateVerseTransUI() {
+        verseTransBtns.forEach(function (b) {
+            b.classList.toggle('is-active', b.getAttribute('data-trans') === currentVerseTrans);
+        });
+    }
+    updateVerseTransUI();
+
+    function renderVerseData(data) {
+        if (verseModalRef) verseModalRef.textContent = data.reference || currentVerseRef;
+        if (verseModalMeta) verseModalMeta.textContent = data.translation_name || 'Public Domain';
+        if (!verseModalBody) return;
+
+        if (Array.isArray(data.verses) && data.verses.length) {
+            verseModalBody.innerHTML = data.verses.map(function (v) {
+                return '<p class="verse-line"><span class="verse-num">' + escapeHtml(v.verse) + '</span>' + escapeHtml((v.text || '').trim()) + '</p>';
+            }).join('');
+        } else {
+            verseModalBody.innerHTML = '<p class="verse-line">' + escapeHtml(data.text || '') + '</p>';
+        }
+    }
+
+    function openVerseModal(ref) {
+        if (!verseOverlay || !ref) return;
+        currentVerseRef = ref;
+        if (quizAutoAdvanceTimeout) {
+            clearTimeout(quizAutoAdvanceTimeout);
+            quizAutoAdvanceTimeout = null;
+            if (quizUnitId === 'lightning' && quizNextBtn) {
+                quizNextBtn.textContent = 'Continue →';
+                quizNextBtn.hidden = false;
+            }
+        }
+        updateVerseTransUI();
+        if (verseModalRef) verseModalRef.textContent = ref;
+        if (verseModalBody) verseModalBody.innerHTML = '<p class="verse-loading">Loading scripture...</p>';
+        verseOverlay.hidden = false;
+
+        var cacheKey = ref.toLowerCase() + '|' + currentVerseTrans;
+        if (verseMemCache[cacheKey]) {
+            renderVerseData(verseMemCache[cacheKey]);
+            return;
+        }
+
+        fetch('api.php?action=verse&ref=' + encodeURIComponent(ref) + '&translation=' + encodeURIComponent(currentVerseTrans), {
+            credentials: 'same-origin'
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (!res || !res.ok) {
+                    throw new Error((res && res.error) || 'Could not load that verse.');
+                }
+                verseMemCache[cacheKey] = res;
+                if (currentVerseRef === ref) {
+                    renderVerseData(res);
+                }
+            })
+            .catch(function (err) {
+                if (verseModalBody) {
+                    verseModalBody.innerHTML = '<p class="verse-error">' + escapeHtml(err.message || 'Unable to load verse right now.') + '</p>';
+                }
+            });
+    }
+
+    function closeVerseModal() {
+        if (verseOverlay) verseOverlay.hidden = true;
+    }
+
+    verseTransBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var nextTrans = btn.getAttribute('data-trans');
+            if (nextTrans === currentVerseTrans) return;
+            currentVerseTrans = nextTrans;
+            try { localStorage.setItem('woodson_verse_trans', currentVerseTrans); } catch (e) {}
+            updateVerseTransUI();
+            if (currentVerseRef) openVerseModal(currentVerseRef);
+        });
+    });
+
+    var verseCloseBtn = document.getElementById('verseCloseBtn');
+    var verseDoneBtn = document.getElementById('verseDoneBtn');
+    if (verseCloseBtn) verseCloseBtn.addEventListener('click', closeVerseModal);
+    if (verseDoneBtn) verseDoneBtn.addEventListener('click', closeVerseModal);
+    if (verseOverlay) {
+        verseOverlay.addEventListener('click', function (e) {
+            if (e.target === verseOverlay) closeVerseModal();
+        });
+    }
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && verseOverlay && !verseOverlay.hidden) {
+            closeVerseModal();
+        }
+    });
+    document.addEventListener('click', function (e) {
+        var link = e.target.closest ? e.target.closest('.verse-link') : null;
+        if (!link) return;
+        e.preventDefault();
+        e.stopPropagation();
+        var ref = link.getAttribute('data-verse');
+        if (ref) openVerseModal(ref);
+    });
+
+    function getLevelInfo(xp) {
+        var level = Math.floor(xp / 100) + 1;
+        var intoLevel = xp % 100;
+        var title = LEVEL_TITLES[Math.min(level - 1, LEVEL_TITLES.length - 1)];
+        return { level: level, intoLevel: intoLevel, title: title };
+    }
+
+    function setAvatarEl(el, user) {
+        if (!el) return;
+        if (user && user.picture) {
+            el.innerHTML = '<img src="' + escapeAttr(user.picture) + '" alt="" referrerpolicy="no-referrer">';
+        } else {
+            el.textContent = user ? user.name.charAt(0).toUpperCase() : 'G';
+        }
+    }
+
+    function renderAllProgress() {
+        var lv = getLevelInfo(progress.xp);
+        var acc = progress.answered ? Math.round((progress.correct / progress.answered) * 100) : 0;
+        var firstName = authUser ? authUser.name.split(' ')[0] : '';
+
+        // Header
+        document.getElementById('headerLevelLabel').textContent = 'Level ' + lv.level + ' · ' + lv.title;
+        document.getElementById('headerStreak').textContent = String(progress.streak);
+        document.getElementById('headerXp').textContent = String(progress.xp);
+        setAvatarEl(document.getElementById('headerAvatar'), authUser);
+        document.getElementById('headerUsername').textContent = authUser ? firstName : 'Sign In';
+
+        // Play Banner
+        document.getElementById('welcomeGreeting').textContent = authUser ? ('Hi, ' + firstName + '!') : 'Ready to play?';
+        document.getElementById('bannerLevelNum').textContent = String(lv.level);
+        document.getElementById('bannerXpFill').style.width = lv.intoLevel + '%';
+        document.getElementById('bannerXpText').textContent = lv.intoLevel + ' / 100 XP to Level ' + (lv.level + 1);
+        document.getElementById('bannerUnitsText').textContent = progress.completedUnits.length + ' / ' + UNIT_META.length + ' Categories';
+
+        // Profile
+        setAvatarEl(document.getElementById('profileAvatar'), authUser);
+        document.getElementById('profileUsername').textContent = authUser ? authUser.name : 'Guest Player';
+        document.getElementById('profileSyncStatus').textContent = authUser
+            ? ('Signed in as @' + (authUser.username || authUser.name) + ' · Progress synced')
+            : 'Guest mode (this device only) · Sign in to join the leaderboard';
+
+        var profSignInBtn = document.getElementById('profileSignInBtn');
+        if (profSignInBtn) profSignInBtn.hidden = !!authUser;
+        document.getElementById('profileSignOutBtn').hidden = !authUser;
+
+        document.getElementById('statXp').textContent = String(progress.xp);
+        document.getElementById('statAccuracy').textContent = acc + '%';
+        document.getElementById('statBestStreak').textContent = String(progress.bestStreak);
+        document.getElementById('statBooksStudied').textContent = progress.booksStudied.length + '/66';
+
+        var studiedCountEl = document.getElementById('booksStudiedCount');
+        if (studiedCountEl) studiedCountEl.textContent = String(progress.booksStudied.length);
+
+        toggleClass('badgeFirstSteps', 'is-earned', progress.answered >= 5);
+        toggleClass('badgeStreak5', 'is-earned', progress.bestStreak >= 5);
+        toggleClass('badgePerfect', 'is-earned', progress.perfectRounds >= 1);
+        toggleClass('badgeBooks', 'is-earned', (progress.booksSorted + progress.booksStudied.length) >= 10);
+
+        renderUnitList();
+    }
+
+    function toggleClass(id, cls, on) {
+        var el = document.getElementById(id);
+        if (el) el.classList.toggle(cls, !!on);
+    }
+
+    function shuffle(arr) {
+        var copy = arr.slice();
+        for (var i = copy.length - 1; i > 0; i--) {
+            var j = Math.floor(Math.random() * (i + 1));
+            var tmp = copy[i];
+            copy[i] = copy[j];
+            copy[j] = tmp;
+        }
+        return copy;
+    }
+
+    // --- Bottom Navigation ---
+    var navBtns = document.querySelectorAll('.bottom-nav-btn');
+    var views = document.querySelectorAll('.app-view');
+
+    function switchTab(tabName) {
+        navBtns.forEach(function (b) {
+            b.classList.toggle('is-active', b.getAttribute('data-tab') === tabName);
+        });
+        views.forEach(function (v) {
+            v.classList.toggle('is-active', v.getAttribute('data-view') === tabName);
+        });
+        if (tabName === 'leaderboard') loadLeaderboard();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    navBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            switchTab(btn.getAttribute('data-tab'));
+        });
+    });
+
+    // --- Login Modal ---
+    var loginOverlay = document.getElementById('loginOverlay');
+    function openLoginModal() {
+        document.getElementById('loginError').hidden = true;
+        loginOverlay.hidden = false;
+    }
+    function closeLoginModal() {
+        loginOverlay.hidden = true;
+    }
+
+    document.getElementById('openLoginBtn').addEventListener('click', function () {
+        if (authUser) switchTab('profile');
+        else openLoginModal();
+    });
+    var profileSignInBtn = document.getElementById('profileSignInBtn');
+    if (profileSignInBtn) profileSignInBtn.addEventListener('click', openLoginModal);
+    document.getElementById('profileSignOutBtn').addEventListener('click', signOutUser);
+    document.getElementById('loginGuestBtn').addEventListener('click', closeLoginModal);
+    document.getElementById('refreshLeaderboardBtn').addEventListener('click', loadLeaderboard);
+
+    // --- Learn Path Units ---
+    function renderUnitList() {
+        var list = document.getElementById('unitList');
+        if (!list) return;
+        list.innerHTML = '';
+        UNIT_META.forEach(function (u) {
+            var isDone = progress.completedUnits.indexOf(u.id) !== -1;
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'unit-card' + (isDone ? ' is-done' : '');
+            btn.innerHTML =
+                '<span class="unit-icon" aria-hidden="true">' + (isDone ? '&#10003;' : u.icon) + '</span>' +
+                '<span class="unit-info">' +
+                    '<span class="unit-title"></span>' +
+                    '<span class="unit-desc"></span>' +
+                '</span>' +
+                '<span class="unit-status">' + (isDone ? 'Done' : 'Start &rarr;') + '</span>';
+            btn.querySelector('.unit-title').textContent = u.title;
+            btn.querySelector('.unit-desc').textContent = u.desc;
+            btn.addEventListener('click', function () {
+                openQuiz(u.id, u.title);
+            });
+            list.appendChild(btn);
+        });
+    }
+
+    document.getElementById('startQuickMixBtn').addEventListener('click', function () {
+        openQuiz('all', 'Quick Mix');
+    });
+    var lightningBtn = document.getElementById('startLightningBtn');
+    if (lightningBtn) {
+        lightningBtn.addEventListener('click', function () {
+            openQuiz('lightning', 'Lightning Blitz (60s)');
+        });
+    }
+    var dailyBtn = document.getElementById('startDailyChallengeBtn');
+    if (dailyBtn) {
+        dailyBtn.addEventListener('click', function () {
+            openQuiz('daily', 'Daily Challenge');
+        });
+    }
+    document.getElementById('startBookPointsQuizBtn').addEventListener('click', function () {
+        openQuiz('bookpoints', 'Book Blitz');
+    });
+    document.getElementById('startCharactersQuizBtn').addEventListener('click', function () {
+        openQuiz('characters', 'Characters of the Bible');
+    });
+
+    // =========================================================================
+    // 66 BOOKS SUB-TABS & KEY POINTS EXPLORER
+    // =========================================================================
+    var bookSubBtns = document.querySelectorAll('.subtab-btn');
+    var bookSubPanels = document.querySelectorAll('.subpanel');
+    bookSubBtns.forEach(function (b) {
+        b.addEventListener('click', function () {
+            var target = b.getAttribute('data-book-sub');
+            bookSubBtns.forEach(function (x) { x.classList.toggle('is-active', x === b); });
+            bookSubPanels.forEach(function (p) { p.classList.toggle('is-active', p.getAttribute('data-book-panel') === target); });
+        });
+    });
+
+    var bookFilter = 'all';
+    var bookSearch = '';
+    var booksListEl = document.getElementById('booksKeyPointsList');
+    var bookSearchInput = document.getElementById('bookSearchInput');
+
+    document.querySelectorAll('#bookFilterPills .filter-pill').forEach(function (p) {
+        p.addEventListener('click', function () {
+            bookFilter = p.getAttribute('data-filter');
+            document.querySelectorAll('#bookFilterPills .filter-pill').forEach(function (x) {
+                x.classList.toggle('is-active', x === p);
+            });
+            renderBooksKeyPoints();
+        });
+    });
+
+    if (bookSearchInput) {
+        bookSearchInput.addEventListener('input', function () {
+            bookSearch = bookSearchInput.value.trim().toLowerCase();
+            renderBooksKeyPoints();
+        });
+    }
+
+    function renderBooksKeyPoints() {
+        if (!booksListEl) return;
+        var items = EXTRA.booksKeyPoints.filter(function (b) {
+            if (bookFilter === 'OT' && b.t !== 'OT') return false;
+            if (bookFilter === 'NT' && b.t !== 'NT') return false;
+            if (bookFilter === 'studied' && progress.booksStudied.indexOf(b.book) === -1) return false;
+            if (bookSearch) {
+                var hay = (b.book + ' ' + b.sec + ' ' + b.theme + ' ' + b.author).toLowerCase();
+                if (hay.indexOf(bookSearch) === -1) return false;
+            }
+            return true;
+        });
+
+        booksListEl.innerHTML = '';
+        if (!items.length) {
+            booksListEl.innerHTML = '<p class="leaderboard-empty">No books match that filter.</p>';
+            return;
+        }
+
+        items.forEach(function (b) {
+            var isStudied = progress.booksStudied.indexOf(b.book) !== -1;
+            var card = document.createElement('div');
+            card.className = 'book-kp-card' + (isStudied ? ' is-studied' : '');
+
+            var ptsHtml = b.keyPoints.map(function (pt) { return '<li>' + escapeHtml(pt) + '</li>'; }).join('');
+            card.innerHTML =
+                '<button type="button" class="book-kp-head" aria-expanded="false">' +
+                    '<span>' +
+                        '<span class="book-kp-title">' + escapeHtml(b.book) + '</span>' +
+                        '<span class="book-kp-meta">' + (b.t === 'OT' ? 'Old Testament' : 'New Testament') + ' · ' + escapeHtml(b.sec) + ' · ' + escapeHtml(b.author) + '</span>' +
+                    '</span>' +
+                    '<span class="book-kp-badge">' + (isStudied ? '&#10003; Studied' : 'Key Points') + '</span>' +
+                '</button>' +
+                '<div class="book-kp-body">' +
+                    '<p class="book-kp-theme">' + escapeHtml(b.theme) + '</p>' +
+                    '<ul class="book-kp-list">' + ptsHtml + '</ul>' +
+                    '<div class="book-kp-foot">' +
+                        '<span class="book-kp-verse">Key Verse: ' + linkifyScripture(b.keyVerse) + '</span>' +
+                        '<button type="button" class="study-mark-btn' + (isStudied ? ' is-studied' : '') + '">' +
+                            (isStudied ? '&#10003; Studied' : 'Mark Studied (+10 XP)') +
+                        '</button>' +
+                    '</div>' +
+                '</div>';
+
+            var headBtn = card.querySelector('.book-kp-head');
+            headBtn.addEventListener('click', function () {
+                var open = card.classList.toggle('is-open');
+                headBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+            });
+
+            var markBtn = card.querySelector('.study-mark-btn');
+            markBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                if (progress.booksStudied.indexOf(b.book) === -1) {
+                    progress.booksStudied.push(b.book);
+                    progress.xp += 10;
+                    syncProgress();
+                    card.classList.add('is-studied');
+                    card.querySelector('.book-kp-badge').innerHTML = '&#10003; Studied';
+                    markBtn.classList.add('is-studied');
+                    markBtn.innerHTML = '&#10003; Studied';
+                }
+            });
+
+            booksListEl.appendChild(card);
+        });
+    }
+
+    // =========================================================================
+    // CHARACTERS OF THE BIBLE EXPLORER
+    // =========================================================================
+    var charFilter = 'all';
+    var charListEl = document.getElementById('characterList');
+
+    document.querySelectorAll('#charFilterPills .filter-pill').forEach(function (p) {
+        p.addEventListener('click', function () {
+            charFilter = p.getAttribute('data-cfilter');
+            document.querySelectorAll('#charFilterPills .filter-pill').forEach(function (x) {
+                x.classList.toggle('is-active', x === p);
+            });
+            renderCharacters();
+        });
+    });
+
+    function renderCharacters() {
+        if (!charListEl) return;
+        var items = EXTRA.characters.filter(function (c) {
+            if (charFilter === 'OT') return c.t === 'OT';
+            if (charFilter === 'NT') return c.t === 'NT';
+            if (charFilter === 'Deeper Cut') return c.tag === 'Deeper Cut';
+            return true;
+        });
+        charListEl.innerHTML = '';
+        items.forEach(function (c) {
+            var card = document.createElement('article');
+            card.className = 'char-card';
+            card.innerHTML =
+                '<div class="char-card-top">' +
+                    '<h3 class="char-name">' + escapeHtml(c.name) + '</h3>' +
+                    '<span class="pill-tag' + (c.tag === 'Deeper Cut' ? ' pill-tag-accent' : '') + '">' + escapeHtml(c.t + ' · ' + c.tag) + '</span>' +
+                '</div>' +
+                '<div class="char-role">' + escapeHtml(c.role) + ' · ' + linkifyScripture(c.keyVerse) + '</div>' +
+                '<p class="char-summary">' + escapeHtml(c.summary) + '</p>' +
+                '<p class="char-lesson"><strong>Takeaway:</strong> ' + escapeHtml(c.lesson) + '</p>';
+            charListEl.appendChild(card);
+        });
+    }
+
+    // =========================================================================
+    // DYNAMIC BOOK KEY POINTS QUIZ GENERATOR
+    // =========================================================================
+    function generateBookKeyPointsQuiz(count) {
+        var picked = shuffle(EXTRA.booksKeyPoints).slice(0, count);
+        return picked.map(function (target, i) {
+            var distractors = shuffle(EXTRA.booksKeyPoints.filter(function (b) { return b.book !== target.book; })).slice(0, 3);
+            var choices = shuffle([target].concat(distractors));
+            var answerIdx = choices.indexOf(target);
+            return {
+                id: 'bkp_' + i,
+                cat: 'bookpoints',
+                q: { en: 'Which book of the Bible focuses on: "' + target.theme + '"' },
+                options: { en: choices.map(function (c) { return c.book; }) },
+                answer: answerIdx,
+                ref: target.book + ' (' + target.keyVerse + ')',
+                explain: { en: target.book + ' (' + target.sec + '): ' + target.keyPoints[0] }
+            };
+        });
+    }
+
+    // =========================================================================
+    // FULL-SCREEN QUIZ ENGINE
+    // =========================================================================
+    var quizOverlay = document.getElementById('quizOverlay');
+    var quizActiveArea = document.getElementById('quizActiveArea');
+    var quizSummaryArea = document.getElementById('quizSummaryArea');
+    var quizBottomBar = document.getElementById('quizBottomBar');
+    var quizProgressText = document.getElementById('quizProgressText');
+    var quizProgressFill = document.getElementById('quizProgressFill');
+    var quizCatTag = document.getElementById('quizCatTag');
+    var quizQuestionText = document.getElementById('quizQuestionText');
+    var quizOptions = document.getElementById('quizOptions');
+    var quizFeedback = document.getElementById('quizFeedback');
+    var quizFeedbackTitle = document.getElementById('quizFeedbackTitle');
+    var quizFeedbackRef = document.getElementById('quizFeedbackRef');
+    var quizFeedbackText = document.getElementById('quizFeedbackText');
+    var quizNextBtn = document.getElementById('quizNextBtn');
+    var quizTimerPill = document.getElementById('quizTimerPill');
+    var quizComboPill = document.getElementById('quizComboPill');
+
+    var quizUnitId = 'all';
+    var quizUnitTitle = 'Quick Mix';
+    var quizQueue = [];
+    var quizIdx = 0;
+    var quizScore = 0;
+    var quizRoundXp = 0;
+    var quizCombo = 0;
+    var quizLocked = false;
+    var quizTimerInterval = null;
+    var quizTimeLeft = 60;
+    var quizAutoAdvanceTimeout = null;
+
+    function clearQuizTimers() {
+        if (quizTimerInterval) {
+            clearInterval(quizTimerInterval);
+            quizTimerInterval = null;
+        }
+        if (quizAutoAdvanceTimeout) {
+            clearTimeout(quizAutoAdvanceTimeout);
+            quizAutoAdvanceTimeout = null;
+        }
+    }
+
+    function getDailyQuestions(count) {
+        var today = new Date();
+        var seed = today.getFullYear() * 10000 + (today.getMonth() + 1) * 100 + today.getDate();
+        var copy = ALL_QUESTIONS.slice();
+        for (var i = copy.length - 1; i > 0; i--) {
+            seed = (seed * 1664525 + 1013904223) % 4294967296;
+            var j = seed % (i + 1);
+            var tmp = copy[i];
+            copy[i] = copy[j];
+            copy[j] = tmp;
+        }
+        return copy.slice(0, count);
+    }
+
+    function updateComboPill() {
+        if (!quizComboPill) return;
+        if (quizCombo >= 5) {
+            quizComboPill.innerHTML = '&#128293; 3x';
+            quizComboPill.hidden = false;
+        } else if (quizCombo >= 3) {
+            quizComboPill.innerHTML = '&#128293; 2x';
+            quizComboPill.hidden = false;
+        } else if (quizCombo === 2) {
+            quizComboPill.innerHTML = '&#9889; 2';
+            quizComboPill.hidden = false;
+        } else {
+            quizComboPill.hidden = true;
+        }
+    }
+
+    function openQuiz(unitId, title) {
+        clearQuizTimers();
+        quizUnitId = unitId;
+        quizUnitTitle = title || 'Bible Basics';
+
+        if (unitId === 'bookpoints') {
+            quizQueue = generateBookKeyPointsQuiz(10);
+        } else if (unitId === 'lightning') {
+            quizQueue = shuffle(ALL_QUESTIONS).slice(0, 40);
+        } else if (unitId === 'daily') {
+            quizQueue = getDailyQuestions(10);
+        } else {
+            var pool = unitId === 'all'
+                ? ALL_QUESTIONS
+                : ALL_QUESTIONS.filter(function (q) { return q.cat === unitId; });
+            var count = unitId === 'all' ? 10 : Math.min(10, pool.length);
+            quizQueue = shuffle(pool).slice(0, count);
+        }
+
+        quizIdx = 0;
+        quizScore = 0;
+        quizRoundXp = 0;
+        quizCombo = 0;
+        quizLocked = false;
+        updateComboPill();
+
+        if (quizTimerPill) {
+            if (unitId === 'lightning') {
+                quizTimeLeft = 60;
+                quizTimerPill.textContent = '60s';
+                quizTimerPill.classList.remove('is-urgent');
+                quizTimerPill.hidden = false;
+                quizTimerInterval = setInterval(function () {
+                    quizTimeLeft -= 1;
+                    quizTimerPill.textContent = Math.max(0, quizTimeLeft) + 's';
+                    if (quizTimeLeft <= 10) quizTimerPill.classList.add('is-urgent');
+                    if (quizTimeLeft <= 0) {
+                        clearQuizTimers();
+                        showQuizSummary();
+                    }
+                }, 1000);
+            } else {
+                quizTimerPill.hidden = true;
+            }
+        }
+
+        quizActiveArea.hidden = false;
+        quizBottomBar.hidden = false;
+        quizSummaryArea.hidden = true;
+        quizOverlay.hidden = false;
+        renderQuizQuestion();
+    }
+
+    function closeQuiz() {
+        clearQuizTimers();
+        quizOverlay.hidden = true;
+    }
+
+    function renderQuizQuestion() {
+        var item = quizQueue[quizIdx];
+        if (!item) return;
+        quizLocked = false;
+
+        if (quizUnitId === 'lightning') {
+            quizProgressText.textContent = 'Score: ' + quizScore;
+            quizProgressFill.style.width = Math.round(((60 - quizTimeLeft) / 60) * 100) + '%';
+        } else {
+            quizProgressText.textContent = (quizIdx + 1) + '/' + quizQueue.length;
+            quizProgressFill.style.width = Math.round((quizIdx / quizQueue.length) * 100) + '%';
+        }
+        quizCatTag.textContent = quizUnitTitle;
+        quizQuestionText.textContent = item.q.en;
+
+        quizFeedback.className = 'quiz-feedback';
+        quizNextBtn.hidden = true;
+
+        quizOptions.innerHTML = '';
+        item.options.en.forEach(function (optText, idx) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'quiz-option-btn';
+            btn.innerHTML = '<span class="quiz-option-key">' + (idx + 1) + '</span><span></span>';
+            btn.querySelector('span:last-child').textContent = optText;
+            btn.addEventListener('click', function () { handleQuizAnswer(idx); });
+            quizOptions.appendChild(btn);
+        });
+    }
+
+    function handleQuizAnswer(selectedIdx) {
+        if (quizLocked) return;
+        quizLocked = true;
+
+        var item = quizQueue[quizIdx];
+        var isCorrect = selectedIdx === item.answer;
+        var buttons = quizOptions.querySelectorAll('.quiz-option-btn');
+
+        buttons.forEach(function (b, idx) {
+            b.disabled = true;
+            if (idx === item.answer) b.classList.add('is-correct');
+            else if (idx === selectedIdx && !isCorrect) b.classList.add('is-wrong');
+        });
+
+        progress.answered += 1;
+        var gainedXp = 0;
+        if (isCorrect) {
+            quizScore += 1;
+            quizCombo += 1;
+            gainedXp = quizCombo >= 5 ? 25 : (quizCombo >= 3 ? 20 : 15);
+            quizRoundXp += gainedXp;
+            progress.xp += gainedXp;
+            progress.correct += 1;
+            progress.streak += 1;
+            if (progress.streak > progress.bestStreak) progress.bestStreak = progress.streak;
+        } else {
+            quizCombo = 0;
+            progress.streak = 0;
+        }
+        updateComboPill();
+        syncProgress();
+
+        if (quizUnitId === 'lightning') {
+            quizProgressText.textContent = 'Score: ' + quizScore;
+            quizFeedbackTitle.textContent = isCorrect ? ('Correct! (+' + gainedXp + ' XP)') : 'Missed! Keep moving!';
+            quizFeedbackRef.innerHTML = linkifyScripture(item.ref);
+            quizFeedbackText.innerHTML = linkifyScripture(item.explain.en);
+            quizFeedback.className = 'quiz-feedback is-visible ' + (isCorrect ? 'is-correct' : 'is-wrong');
+            quizAutoAdvanceTimeout = setTimeout(function () {
+                if (quizTimeLeft > 0 && quizIdx + 1 < quizQueue.length) {
+                    quizIdx += 1;
+                    renderQuizQuestion();
+                } else {
+                    clearQuizTimers();
+                    showQuizSummary();
+                }
+            }, 700);
+            return;
+        }
+
+        quizProgressFill.style.width = Math.round(((quizIdx + 1) / quizQueue.length) * 100) + '%';
+        var comboLabel = quizCombo >= 5 ? ' · 3x FIRE!' : (quizCombo >= 3 ? ' · 2x COMBO!' : '');
+        quizFeedbackTitle.textContent = isCorrect ? ('Correct! (+' + gainedXp + ' XP' + comboLabel + ')') : 'Not quite — Scripture Note:';
+        quizFeedbackRef.innerHTML = linkifyScripture(item.ref);
+        quizFeedbackText.innerHTML = linkifyScripture(item.explain.en);
+        quizFeedback.className = 'quiz-feedback is-visible ' + (isCorrect ? 'is-correct' : 'is-wrong');
+
+        quizNextBtn.textContent = (quizIdx + 1 < quizQueue.length) ? 'Continue →' : 'See Results';
+        quizNextBtn.hidden = false;
+    }
+
+    function showQuizSummary() {
+        clearQuizTimers();
+        var totalAttempted = quizUnitId === 'lightning' ? Math.max(1, quizIdx + (quizLocked ? 1 : 0)) : quizQueue.length;
+        var pct = Math.round((quizScore / totalAttempted) * 100);
+
+        if (quizUnitId !== 'lightning' && pct === 100) {
+            progress.perfectRounds += 1;
+            progress.xp += 25;
+            quizRoundXp += 25;
+        }
+        if (quizUnitId === 'daily' && pct >= 60) {
+            progress.xp += 50;
+            quizRoundXp += 50;
+        }
+        if (quizUnitId !== 'all' && quizUnitId !== 'bookpoints' && quizUnitId !== 'lightning' && quizUnitId !== 'daily' && pct >= 60 && progress.completedUnits.indexOf(quizUnitId) === -1) {
+            progress.completedUnits.push(quizUnitId);
+        }
+        syncProgress();
+
+        quizActiveArea.hidden = true;
+        quizBottomBar.hidden = true;
+        quizSummaryArea.hidden = false;
+
+        if (quizUnitId === 'lightning') {
+            document.getElementById('quizSummaryTitle').textContent = 'Time’s Up! ⚡';
+            document.getElementById('quizSummaryScore').textContent = quizScore + ' Correct in 60s';
+            document.getElementById('quizSummaryXp').textContent = '+' + quizRoundXp + ' XP Earned';
+            document.getElementById('quizSummaryMsg').textContent = quizScore >= 10
+                ? 'Blazing fast! You crushed the Lightning Blitz!'
+                : 'Nice speed! Play again to beat your 60-second record.';
+            return;
+        }
+
+        document.getElementById('quizSummaryTitle').textContent = pct >= 80 ? 'Awesome Job!' : 'Round Complete!';
+        document.getElementById('quizSummaryScore').textContent = quizScore + ' / ' + quizQueue.length + ' (' + pct + '%)';
+        document.getElementById('quizSummaryXp').textContent = '+' + quizRoundXp + ' XP Earned';
+
+        var msg = 'Great start! Jump back into another round to level up.';
+        if (quizUnitId === 'daily' && pct >= 60) msg = 'Daily Challenge cleared! +50 bonus XP awarded!';
+        else if (pct === 100) msg = 'Perfect score! +25 bonus XP. You really know your Scripture!';
+        else if (pct >= 80) msg = 'Strong work! You are climbing the leaderboard.';
+        else if (pct >= 60) msg = 'Nice effort! Category cleared—keep the streak alive!';
+        document.getElementById('quizSummaryMsg').textContent = msg;
+    }
+
+    quizNextBtn.addEventListener('click', function () {
+        if (quizIdx + 1 < quizQueue.length) {
+            quizIdx += 1;
+            renderQuizQuestion();
+        } else {
+            showQuizSummary();
+        }
+    });
+
+    document.getElementById('quizCloseBtn').addEventListener('click', closeQuiz);
+    document.getElementById('quizDoneBtn').addEventListener('click', closeQuiz);
+    document.getElementById('quizRestartBtn').addEventListener('click', function () {
+        openQuiz(quizUnitId, quizUnitTitle);
+    });
+
+    // =========================================================================
+    // 66 BOOKS SORTER
+    // =========================================================================
+    var sorterQueue = [];
+    var sorterIdx = 0;
+    var sorterScore = 0;
+    var sorterLocked = false;
+    var SORTER_ROUND = 12;
+
+    var sorterProgressText = document.getElementById('sorterProgressText');
+    var sorterProgressFill = document.getElementById('sorterProgressFill');
+    var sorterBookName = document.getElementById('sorterBookName');
+    var sorterBookSub = document.getElementById('sorterBookSub');
+    var sorterBtnOT = document.getElementById('sorterBtnOT');
+    var sorterBtnNT = document.getElementById('sorterBtnNT');
+    var sorterNextBtn = document.getElementById('sorterNextBtn');
+    var sorterRestartBtn = document.getElementById('sorterRestartBtn');
+
+    function startSorterRound() {
+        sorterQueue = shuffle(DATA.books66).slice(0, SORTER_ROUND);
+        sorterIdx = 0;
+        sorterScore = 0;
+        sorterLocked = false;
+        sorterRestartBtn.hidden = true;
+        renderSorterBook();
+    }
+
+    function renderSorterBook() {
+        var b = sorterQueue[sorterIdx];
+        if (!b) return;
+        sorterLocked = false;
+        sorterProgressText.textContent = 'Book ' + (sorterIdx + 1) + ' of ' + sorterQueue.length;
+        sorterProgressFill.style.width = Math.round((sorterIdx / sorterQueue.length) * 100) + '%';
+        sorterBookName.textContent = b.en;
+        sorterBookSub.textContent = '';
+        sorterBookSub.style.color = '';
+        sorterBtnOT.disabled = false;
+        sorterBtnNT.disabled = false;
+        sorterNextBtn.hidden = true;
+    }
+
+    function handleSorterGuess(choice) {
+        if (sorterLocked) return;
+        sorterLocked = true;
+        sorterBtnOT.disabled = true;
+        sorterBtnNT.disabled = true;
+
+        var b = sorterQueue[sorterIdx];
+        var ok = b.t === choice;
+        var testName = b.t === 'OT' ? 'Old Testament' : 'New Testament';
+
+        progress.answered += 1;
+        if (ok) {
+            sorterScore += 1;
+            progress.xp += 10;
+            progress.correct += 1;
+            progress.booksSorted += 1;
+            progress.streak += 1;
+            if (progress.streak > progress.bestStreak) progress.bestStreak = progress.streak;
+            sorterBookSub.textContent = 'Correct! +10 XP · ' + b.en + ' is in the ' + testName + ' (' + b.secEn + ').';
+            sorterBookSub.style.color = 'var(--green)';
+        } else {
+            progress.streak = 0;
+            sorterBookSub.textContent = b.en + ' is in the ' + testName + ' (' + b.secEn + ').';
+            sorterBookSub.style.color = 'var(--clay)';
+        }
+        syncProgress();
+        sorterProgressFill.style.width = Math.round(((sorterIdx + 1) / sorterQueue.length) * 100) + '%';
+
+        if (sorterIdx + 1 < sorterQueue.length) {
+            sorterNextBtn.hidden = false;
+        } else {
+            sorterRestartBtn.hidden = false;
+            sorterRestartBtn.textContent = 'Play Again (' + sorterScore + '/' + sorterQueue.length + ')';
+        }
+    }
+
+    sorterBtnOT.addEventListener('click', function () { handleSorterGuess('OT'); });
+    sorterBtnNT.addEventListener('click', function () { handleSorterGuess('NT'); });
+    sorterNextBtn.addEventListener('click', function () {
+        sorterIdx += 1;
+        renderSorterBook();
+    });
+    sorterRestartBtn.addEventListener('click', startSorterRound);
+
+    // =========================================================================
+    // STUDY FLASHCARDS
+    // =========================================================================
+    var deck = DATA.flashcards.slice();
+    var cardIdx = 0;
+    var flashcardEl = document.getElementById('studyFlashcard');
+
+    function renderFlashcard() {
+        var c = deck[cardIdx];
+        if (!c || !flashcardEl) return;
+        flashcardEl.classList.remove('is-flipped');
+        document.getElementById('fcFrontText').textContent = c.front.en;
+        document.getElementById('fcBackText').textContent = c.back.en;
+        document.getElementById('fcRefText').textContent = c.ref;
+        document.getElementById('fcCounter').textContent = 'Card ' + (cardIdx + 1) + ' of ' + deck.length;
+    }
+
+    if (flashcardEl) {
+        flashcardEl.addEventListener('click', function () { flashcardEl.classList.toggle('is-flipped'); });
+    }
+    document.getElementById('fcFlipBtn').addEventListener('click', function () { flashcardEl.classList.toggle('is-flipped'); });
+    document.getElementById('fcPrevBtn').addEventListener('click', function () {
+        cardIdx = (cardIdx - 1 + deck.length) % deck.length;
+        renderFlashcard();
+    });
+    document.getElementById('fcNextBtn').addEventListener('click', function () {
+        cardIdx = (cardIdx + 1) % deck.length;
+        renderFlashcard();
+    });
+    document.getElementById('fcShuffleBtn').addEventListener('click', function () {
+        deck = shuffle(DATA.flashcards);
+        cardIdx = 0;
+        renderFlashcard();
+    });
+
+    // --- Init ---
+    startSorterRound();
+    renderFlashcard();
+    renderCharacters();
+
+    fetchMe().then(function (res) {
+        renderBooksKeyPoints();
+        if (!res || !res.authenticated) {
+            openLoginModal();
+        }
+    });
+})();

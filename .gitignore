@@ -1,0 +1,11 @@
+# Local runtime data (SQLite DB, progress, cached verses)
+study/data/*.sqlite
+study/data/*.sqlite-*
+study/data/progress.json
+study/data/verse_cache/
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

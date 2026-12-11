@@ -1,0 +1,319 @@
+<?php
+require_once __DIR__ . '/i18n.php';
+require_once __DIR__ . '/data.php';
+
+function woodson_flag_svg(string $code): string {
+    if ($code === 'es') {
+        // Mexico flag (widely recognized for Spanish in Nashville/US)
+        return '<svg viewBox="0 0 24 16" aria-hidden="true"><rect width="8" height="16" fill="#006847"/><rect x="8" width="8" height="16" fill="#ffffff"/><rect x="16" width="8" height="16" fill="#ce1126"/><circle cx="12" cy="8" r="2.2" fill="#8c6239"/></svg>';
+    }
+    // US flag
+    return '<svg viewBox="0 0 24 16" aria-hidden="true"><rect width="24" height="16" fill="#ffffff"/><rect width="24" height="2" y="0" fill="#b22234"/><rect width="24" height="2" y="4" fill="#b22234"/><rect width="24" height="2" y="8" fill="#b22234"/><rect width="24" height="2" y="12" fill="#b22234"/><rect width="10" height="8" fill="#3c3b6e"/></svg>';
+}
+
+function woodson_render_header(string $activePage = 'home', string $pageTitle = '', string $metaDescription = '', string $basePath = '', string $extraHeadHtml = ''): void {
+    global $WOODSON_SITE, $WOODSON_LANG;
+    $isEs = ($WOODSON_LANG === 'es');
+    $bp = $basePath;
+    $siteName = $isEs ? 'Iglesia de Cristo Woodson Chapel' : $WOODSON_SITE['name'];
+    $fullTitle = $pageTitle
+        ? htmlspecialchars($pageTitle . ' — ' . $siteName, ENT_QUOTES, 'UTF-8')
+        : htmlspecialchars($siteName . ' | Nashville, TN', ENT_QUOTES, 'UTF-8');
+    $desc = $metaDescription ?: ($isEs
+        ? 'Bienvenidos a la Iglesia de Cristo Woodson Chapel en 5800 Edmondson Pike, Nashville, TN. Acompáñenos los domingos a las 9:00 AM y 10:15 AM, y los miércoles a las 7:00 PM.'
+        : 'Welcome to Woodson Chapel Church of Christ at 5800 Edmondson Pike in Nashville, TN. Join us Sundays at 9:00 AM & 10:15 AM and Wednesdays at 7:00 PM.');
+
+    $navItems = [
+        'home' => ['label' => w_t('Welcome', 'Inicio'), 'href' => $bp . 'index.php'],
+        'visit' => ['label' => w_t('About & Visit', 'Nosotros y Visita'), 'href' => $bp . 'visit.php'],
+        'classes' => ['label' => w_t('Classes', 'Clases'), 'href' => $bp . 'classes.php'],
+        'study' => ['label' => w_t('Bible Study', 'Estudio Bíblico'), 'href' => $bp . 'study/'],
+        'ministries' => ['label' => w_t('Ministries & Missions', 'Ministerios y Misiones'), 'href' => $bp . 'ministries.php'],
+        'community' => ['label' => w_t('Community Care', 'Ayuda Comunitaria'), 'href' => $bp . 'community.php'],
+        'leadership' => ['label' => w_t('Leadership', 'Liderazgo'), 'href' => $bp . 'leadership.php'],
+        'events' => ['label' => w_t('Events & Watch', 'Eventos y Video'), 'href' => $bp . 'events.php'],
+    ];
+    ?>
+<!DOCTYPE html>
+<html lang="<?= $WOODSON_LANG ?>">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title><?= $fullTitle ?></title>
+    <meta name="description" content="<?= htmlspecialchars($desc, ENT_QUOTES, 'UTF-8') ?>">
+    <link rel="icon" href="<?= $bp ?>assets/img/favicon.ico">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Lora:ital,wght@0,400;0,600;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="<?= $bp ?>assets/css/woodson.css?v=2">
+    <link rel="stylesheet" href="<?= $bp ?>assets/css/themes.css?v=3">
+    <?= $extraHeadHtml ?>
+</head>
+<body data-theme="limestone">
+    <script>
+        (function(){
+            var valid = ['limestone','sanctuary','journal','modern-civic','hearth','vespers'];
+            var q = new URLSearchParams(window.location.search).get('theme');
+            var t = (q && valid.indexOf(q) !== -1) ? q : localStorage.getItem('woodson_theme');
+            if (t && valid.indexOf(t) !== -1) { document.body.setAttribute('data-theme', t); }
+            // Client-side Spanish auto-detection if no explicit preference is saved yet
+            var hasCookie = document.cookie.indexOf('woodson_lang=') !== -1;
+            var hasParam = new URLSearchParams(window.location.search).has('lang');
+            if (!hasCookie && !hasParam && document.documentElement.lang === 'en') {
+                var langs = navigator.languages || [navigator.language || ''];
+                if (langs.length && String(langs[0]).toLowerCase().indexOf('es') === 0) {
+                    var u = new URL(window.location.href);
+                    u.searchParams.set('lang', 'es');
+                    window.location.replace(u.toString());
+                }
+            }
+        })();
+    </script>
+    <a class="skip-link" href="#main-content"><?= w_t('Skip to main content', 'Ir al contenido principal') ?></a>
+
+    <div class="top-bar">
+        <div class="container top-bar-inner">
+            <div class="next-service-callout">
+                <span class="pulse-dot" aria-hidden="true"></span>
+                <span id="nextServiceText"><?= w_t('Sundays: Worship 9:00 AM · Bible Class 10:15 AM · Evening 5:00 PM', 'Domingos: Adoración 9:00 AM · Clase Bíblica 10:15 AM · Tarde 5:00 PM') ?></span>
+            </div>
+            <div class="top-bar-links">
+                <a href="<?= htmlspecialchars($WOODSON_SITE['maps_url']) ?>" target="_blank" rel="noopener">5800 Edmondson Pike, Nashville</a>
+                <span class="top-bar-sep" aria-hidden="true">|</span>
+                <a href="<?= htmlspecialchars($WOODSON_SITE['phone_href']) ?>">(615) 833-8480</a>
+                <span class="top-bar-sep" aria-hidden="true">|</span>
+                <a href="<?= htmlspecialchars($WOODSON_SITE['give_url']) ?>" target="_blank" rel="noopener"><?= w_t('Give Online', 'Ofrendar') ?></a>
+            </div>
+        </div>
+    </div>
+
+    <header class="site-header">
+        <div class="container header-inner">
+            <a class="brand-logo" href="<?= $bp ?>index.php" aria-label="<?= htmlspecialchars($siteName) ?>">
+                <img class="logo-color" src="<?= $bp ?>assets/img/logo-color.png?v=2" alt="<?= htmlspecialchars($siteName) ?>" width="186" height="38">
+                <img class="logo-white" src="<?= $bp ?>assets/img/logo-white.png?v=2" alt="<?= htmlspecialchars($siteName) ?>" width="186" height="38">
+            </a>
+
+            <nav class="primary-nav" aria-label="<?= w_t('Main navigation', 'Navegación principal') ?>">
+                <?php foreach ($navItems as $key => $item): ?>
+                    <a class="nav-link<?= $activePage === $key ? ' is-active' : '' ?>" href="<?= $item['href'] ?>"<?= $activePage === $key ? ' aria-current="page"' : '' ?>>
+                        <?= htmlspecialchars($item['label']) ?>
+                    </a>
+                <?php endforeach; ?>
+            </nav>
+
+            <div class="header-actions">
+                <div class="lang-switch" role="group" aria-label="<?= w_t('Language', 'Idioma') ?>">
+                    <a class="lang-btn<?= !$isEs ? ' is-active' : '' ?>" href="<?= htmlspecialchars(w_lang_url('en')) ?>" hreflang="en" title="English">
+                        <?= woodson_flag_svg('en') ?><span>EN</span>
+                    </a>
+                    <a class="lang-btn<?= $isEs ? ' is-active' : '' ?>" href="<?= htmlspecialchars(w_lang_url('es')) ?>" hreflang="es" title="Español">
+                        <?= woodson_flag_svg('es') ?><span>ES</span>
+                    </a>
+                </div>
+                <a class="btn btn-outline btn-sm hide-tablet" href="<?= htmlspecialchars($WOODSON_SITE['youtube_url']) ?>" target="_blank" rel="noopener">
+                    <?= w_t('Watch', 'Ver') ?>
+                </a>
+                <a class="btn btn-primary btn-sm btn-visit-top" href="<?= $bp ?>visit.php">
+                    <?= w_t('Plan a Visit', 'Planee su Visita') ?>
+                </a>
+                <button type="button" class="menu-toggle" id="woodsonMenuBtn" aria-expanded="false" aria-controls="woodsonMobileDrawer">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                        <line x1="3" y1="6" x2="21" y2="6"></line>
+                        <line x1="3" y1="12" x2="21" y2="12"></line>
+                        <line x1="3" y1="18" x2="21" y2="18"></line>
+                    </svg>
+                    <span class="menu-label"><?= w_t('Menu', 'Menú') ?></span>
+                </button>
+            </div>
+        </div>
+
+        <div class="mobile-drawer" id="woodsonMobileDrawer">
+            <ul class="mobile-nav-list">
+                <?php foreach ($navItems as $key => $item): ?>
+                    <li>
+                        <a class="<?= $activePage === $key ? 'is-active' : '' ?>" href="<?= $item['href'] ?>">
+                            <?= htmlspecialchars($item['label']) ?>
+                        </a>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+            <div class="mobile-drawer-meta">
+                <div>
+                    <strong><?= w_t('Gathering Times:', 'Horarios de Reunión:') ?></strong><br>
+                    <?= w_t('Sunday Worship 9:00 AM · Bible Class 10:15 AM · Evening 5:00 PM', 'Domingo: Adoración 9:00 AM · Clase Bíblica 10:15 AM · Tarde 5:00 PM') ?><br>
+                    <?= w_t('Wednesday Study 5:00 PM (Oct–May) & 7:00 PM', 'Miércoles: Estudio 5:00 PM (Oct–May) y 7:00 PM') ?>
+                </div>
+                <div>
+                    <strong><?= w_t('Campus:', 'Dirección:') ?></strong> 5800 Edmondson Pike, Nashville, TN 37211
+                </div>
+                <div class="mobile-drawer-actions">
+                    <a class="btn btn-primary btn-sm" href="<?= $bp ?>visit.php"><?= w_t('Plan a Visit', 'Planee su Visita') ?></a>
+                    <a class="btn btn-outline btn-sm" href="<?= htmlspecialchars($WOODSON_SITE['maps_url']) ?>" target="_blank" rel="noopener"><?= w_t('Directions', 'Cómo llegar') ?></a>
+                    <a class="btn btn-outline btn-sm" href="<?= htmlspecialchars($WOODSON_SITE['phone_href']) ?>"><?= w_t('Call Office', 'Llamar') ?></a>
+                    <a class="btn btn-outline btn-sm" href="<?= htmlspecialchars($WOODSON_SITE['give_url']) ?>" target="_blank" rel="noopener"><?= w_t('Give Online', 'Ofrendar') ?></a>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main id="main-content">
+    <?php
+}
+
+function woodson_render_footer(string $basePath = '', string $extraScriptsHtml = ''): void {
+    global $WOODSON_SITE;
+    $bp = $basePath;
+    ?>
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <div class="footer-grid">
+                <div>
+                    <a class="footer-logo" href="<?= $bp ?>index.php">
+                        <img src="<?= $bp ?>assets/img/logo-white.png?v=2" alt="Woodson Chapel Church of Christ" width="178" height="36">
+                    </a>
+                    <p style="color: rgba(255,255,255,0.78); font-size: 0.96rem; max-width: 36ch;">
+                        <?= w_t(
+                            'Followers of Jesus Christ in South Nashville committed to Scripture, warm fellowship, and serving our neighbors near and far.',
+                            'Seguidores de Jesucristo en el sur de Nashville comprometidos con las Escrituras, la comunión sincera y el servicio a nuestros vecinos.'
+                        ) ?>
+                    </p>
+                    <p style="font-size: 0.95rem; margin-top: 1rem;">
+                        <a href="<?= htmlspecialchars($WOODSON_SITE['maps_url']) ?>" target="_blank" rel="noopener">
+                            5800 Edmondson Pike, Nashville, TN 37211
+                        </a><br>
+                        <?= w_t('Office:', 'Oficina:') ?> <a href="<?= htmlspecialchars($WOODSON_SITE['phone_href']) ?>">(615) 833-8480</a><br>
+                        <?= w_t('Email:', 'Correo:') ?> <a href="mailto:<?= htmlspecialchars($WOODSON_SITE['email']) ?>"><?= htmlspecialchars($WOODSON_SITE['email']) ?></a>
+                    </p>
+                </div>
+
+                <div>
+                    <h4><?= w_t('Service Times', 'Horarios de Servicio') ?></h4>
+                    <ul class="footer-links">
+                        <li><strong style="color:#fff;"><?= w_t('Sunday Morning:', 'Domingo Mañana:') ?></strong> 9:00 AM</li>
+                        <li><strong style="color:#fff;"><?= w_t('Sunday Bible Class:', 'Clase Bíblica:') ?></strong> 10:15 AM</li>
+                        <li><strong style="color:#fff;"><?= w_t('Sunday Evening:', 'Domingo Tarde:') ?></strong> 5:00 PM</li>
+                        <li><strong style="color:#fff;"><?= w_t('Wed. Early Study:', 'Miérc. Temprano:') ?></strong> 5:00 PM <span style="opacity:0.7;">(<?= w_t('Oct–May', 'Oct–May') ?>)</span></li>
+                        <li><strong style="color:#fff;"><?= w_t('Wed. Bible Study:', 'Miérc. Estudio:') ?></strong> 7:00 PM</li>
+                        <li><strong style="color:#fff;"><?= w_t('Ladies Class:', 'Clase de Damas:') ?></strong> <?= w_t('Wed.', 'Miérc.') ?> 10:00 AM <span style="opacity:0.7;">(<?= w_t('Sept–Apr', 'Sept–Abr') ?>)</span></li>
+                    </ul>
+                </div>
+
+                <div>
+                    <h4><?= w_t('Explore', 'Explorar') ?></h4>
+                    <ul class="footer-links">
+                        <li><a href="<?= $bp ?>visit.php"><?= w_t('Who We Are & Purpose', 'Quiénes Somos y Propósito') ?></a></li>
+                        <li><a href="<?= $bp ?>visit.php#plan-visit"><?= w_t('Plan Your First Visit', 'Planee su Primera Visita') ?></a></li>
+                        <li><a href="<?= $bp ?>classes.php"><?= w_t('Children, Youth & CAYAC', 'Niños, Jóvenes y Universitarios') ?></a></li>
+                        <li><a href="<?= $bp ?>classes.php#adult-classes"><?= w_t('Adult Bible Classes', 'Clases Bíblicas para Adultos') ?></a></li>
+                        <li><a href="<?= $bp ?>study/"><?= w_t('Bible Basics Study Game', 'Juego de Estudio Bíblico') ?></a></li>
+                        <li><a href="<?= $bp ?>ministries.php"><?= w_t('Ministries & Fellowship', 'Ministerios y Comunión') ?></a></li>
+                        <li><a href="<?= $bp ?>ministries.php#missions"><?= w_t('Global & Domestic Outreach', 'Misiones Locales y Globales') ?></a></li>
+                        <li><a href="<?= $bp ?>leadership.php"><?= w_t('Shepherds, Ministers & Deacons', 'Ancianos, Ministros y Diáconos') ?></a></li>
+                    </ul>
+                </div>
+
+                <div>
+                    <h4><?= w_t('Connect & Care', 'Conexión y Ayuda') ?></h4>
+                    <ul class="footer-links">
+                        <li><a href="<?= $bp ?>community.php"><?= w_t('Community Portal & Food Pantry', 'Portal Comunitario y Despensa') ?></a></li>
+                        <li><a href="<?= $bp ?>community.php#counseling"><?= w_t('Free Ministerial Counseling', 'Consejería Ministerial Gratuita') ?></a></li>
+                        <li><a href="<?= htmlspecialchars($WOODSON_SITE['breeze_support_groups']) ?>" target="_blank" rel="noopener"><?= w_t('Monthly Support Groups', 'Grupos de Apoyo Mensuales') ?></a></li>
+                        <li><a href="<?= $bp ?>events.php"><?= w_t('Events & Weekly Rhythms', 'Eventos y Reuniones') ?></a></li>
+                        <li><a href="<?= htmlspecialchars($WOODSON_SITE['youtube_url']) ?>" target="_blank" rel="noopener"><?= w_t('YouTube & Livestream', 'YouTube y Transmisión en Vivo') ?></a></li>
+                        <li><a href="<?= htmlspecialchars($WOODSON_SITE['give_url']) ?>" target="_blank" rel="noopener"><?= w_t('Give Online (PayPal)', 'Ofrendar en Línea (PayPal)') ?></a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="footer-bottom">
+                <span>&copy; <?= date('Y') ?> <?= w_t('Woodson Chapel Church of Christ', 'Iglesia de Cristo Woodson Chapel') ?> · 5800 Edmondson Pike, Nashville, TN 37211</span>
+                <span>
+                    <?= w_t('Everyone is welcome — dress is casual, and we’d love to meet you this Sunday.', 'Todos son bienvenidos — vestimenta casual, y nos encantaría conocerle este domingo.') ?>
+                    &nbsp;·&nbsp;
+                    <button type="button" class="footer-theme-restore" id="woodsonRestoreThemes"><?= w_t('Layouts & Themes', 'Diseños y Temas') ?></button>
+                </span>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Dismissible Floating Layout & Theme Switcher -->
+    <aside class="theme-dock" id="woodsonThemeDock" aria-label="<?= w_t('Demo layout and theme switcher', 'Selector de diseño y tema') ?>">
+        <div class="theme-popover" id="woodsonThemePopover" hidden>
+            <div class="theme-popover-head">
+                <span class="theme-popover-title"><?= w_t('Choose a Layout & Theme', 'Elija un Diseño y Tema') ?></span>
+                <button type="button" class="theme-popover-close" id="woodsonThemeClose" aria-label="<?= w_t('Close layout picker', 'Cerrar selector') ?>">&times;</button>
+            </div>
+            <div class="theme-options" role="radiogroup" aria-label="<?= w_t('Site layouts', 'Diseños del sitio') ?>">
+                <button type="button" class="theme-option" data-set-theme="limestone">
+                    <span class="theme-swatch"><span style="background:#f8f5ef"></span><span style="background:#45607c"></span><span style="background:#b55435"></span></span>
+                    <span>
+                        <span class="theme-option-name"><?= w_t('1. Warm Limestone (Default)', '1. Piedra Caliza (Predeterminado)') ?></span>
+                        <span class="theme-option-desc"><?= w_t('Asymmetric photo split · Parchment & slate blue', 'Portada asimétrica · Pergamino y azul pizarra') ?></span>
+                    </span>
+                </button>
+                <button type="button" class="theme-option" data-set-theme="sanctuary">
+                    <span class="theme-swatch"><span style="background:#153127"></span><span style="background:#faf8f3"></span><span style="background:#a87b32"></span></span>
+                    <span>
+                        <span class="theme-option-name"><?= w_t('2. Full-Bleed Sanctuary', '2. Santuario Panorámico') ?></span>
+                        <span class="theme-option-desc"><?= w_t('Centered header · Full-width photo hero & forest gold', 'Encabezado centrado · Foto completa y verde bosque') ?></span>
+                    </span>
+                </button>
+                <button type="button" class="theme-option" data-set-theme="journal">
+                    <span class="theme-swatch"><span style="background:#fffdf9"></span><span style="background:#141414"></span><span style="background:#9c2f24"></span></span>
+                    <span>
+                        <span class="theme-option-name"><?= w_t('3. Nashville Gazette', '3. Gaceta de Nashville') ?></span>
+                        <span class="theme-option-desc"><?= w_t('Broadsheet editorial · Double rules & Playfair serif', 'Estilo editorial · Líneas dobles y tipografía clásica') ?></span>
+                    </span>
+                </button>
+                <button type="button" class="theme-option" data-set-theme="modern-civic">
+                    <span class="theme-swatch"><span style="background:#ffffff"></span><span style="background:#234c78"></span><span style="background:#d95d39"></span></span>
+                    <span>
+                        <span class="theme-option-name"><?= w_t('4. Modern Civic', '4. Cívico Moderno') ?></span>
+                        <span class="theme-option-desc"><?= w_t('Reversed bento hero · Bold sans & rounded pills', 'Portada invertida · Sans moderna y botones redondeados') ?></span>
+                    </span>
+                </button>
+                <button type="button" class="theme-option" data-set-theme="hearth">
+                    <span class="theme-swatch"><span style="background:#2b2118"></span><span style="background:#f4ece1"></span><span style="background:#b85d38"></span></span>
+                    <span>
+                        <span class="theme-option-name"><?= w_t('5. Southern Hearth', '5. Hogar del Sur') ?></span>
+                        <span class="theme-option-desc"><?= w_t('Walnut header · Panoramic hero & warm linen', 'Encabezado nogal · Portada panorámica y lino cálido') ?></span>
+                    </span>
+                </button>
+                <button type="button" class="theme-option" data-set-theme="vespers">
+                    <span class="theme-swatch"><span style="background:#121a24"></span><span style="background:#1d2938"></span><span style="background:#d8a35d"></span></span>
+                    <span>
+                        <span class="theme-option-name"><?= w_t('6. Evening Vespers', '6. Vísperas Nocturnas') ?></span>
+                        <span class="theme-option-desc"><?= w_t('Candlelit dark slate · Photo-left split & soft gold', 'Tema oscuro cálido · Foto a la izquierda y dorado') ?></span>
+                    </span>
+                </button>
+            </div>
+            <div class="theme-popover-foot">
+                <span><?= w_t('Saved across all pages', 'Guardado en todas las páginas') ?></span>
+                <button type="button" id="woodsonThemeDismissInside"><?= w_t('Hide switcher', 'Ocultar') ?></button>
+            </div>
+        </div>
+
+        <div class="theme-fab-wrap">
+            <button type="button" class="theme-fab-btn" id="woodsonThemeToggle" aria-expanded="false" aria-controls="woodsonThemePopover">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7" rx="1"></rect>
+                    <rect x="14" y="3" width="7" height="7" rx="1"></rect>
+                    <rect x="3" y="14" width="7" height="7" rx="1"></rect>
+                    <rect x="14" y="14" width="7" height="7" rx="1"></rect>
+                </svg>
+                <span><?= w_t('Layouts', 'Diseños') ?></span>
+            </button>
+            <button type="button" class="theme-fab-dismiss" id="woodsonThemeDismiss" title="<?= w_t('Dismiss layout switcher', 'Ocultar selector de diseños') ?>" aria-label="<?= w_t('Dismiss layout switcher', 'Ocultar selector de diseños') ?>">&times;</button>
+        </div>
+    </aside>
+
+    <script src="<?= $bp ?>assets/js/woodson.js?v=3"></script>
+    <?= $extraScriptsHtml ?>
+</body>
+</html>
+    <?php
+}

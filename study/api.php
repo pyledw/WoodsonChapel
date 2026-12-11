@@ -1,0 +1,410 @@
+<?php
+/**
+ * Woodson Bible Basics — Standalone Auth, Progress, Leaderboard & Scripture API
+ * Uses SQLite (PDO) with Argon2id/Bcrypt password hashing and secure PHP sessions.
+ */
+declare(strict_types=1);
+
+$isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+
+session_name('woodson_study_sid');
+session_set_cookie_params([
+    'lifetime' => 86400 * 30,
+    'path' => '/',
+    'secure' => $isHttps,
+    'httponly' => true,
+    'samesite' => 'Lax',
+]);
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
+}
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, no-cache, must-revalidate');
+
+$dataDir = __DIR__ . '/data';
+if (!is_dir($dataDir)) {
+    @mkdir($dataDir, 0755, true);
+}
+$dbFile = $dataDir . '/woodson_study.sqlite';
+
+function respond(array $payload, int $status = 200): void {
+    http_response_code($status);
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+function default_progress(): array {
+    return [
+        'xp' => 0,
+        'answered' => 0,
+        'correct' => 0,
+        'streak' => 0,
+        'bestStreak' => 0,
+        'perfectRounds' => 0,
+        'booksSorted' => 0,
+        'booksStudied' => [],
+        'completedUnits' => [],
+        'updatedAt' => date('c'),
+    ];
+}
+
+function get_db(string $dbFile): PDO {
+    static $pdo = null;
+    if ($pdo instanceof PDO) {
+        return $pdo;
+    }
+    try {
+        $pdo = new PDO('sqlite:' . $dbFile, null, null, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+        $pdo->exec('PRAGMA journal_mode = WAL;');
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                display_name TEXT NOT NULL,
+                password_hash TEXT NOT NULL,
+                progress_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        ');
+        return $pdo;
+    } catch (Throwable $e) {
+        respond(['ok' => false, 'error' => 'Database initialization failed.'], 500);
+    }
+}
+
+function hash_password_secure(string $password): string {
+    $algo = defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_BCRYPT;
+    return password_hash($password, $algo);
+}
+
+function sanitize_string_list($list, int $maxItems = 100): array {
+    if (!is_array($list)) return [];
+    $out = [];
+    foreach ($list as $item) {
+        if (is_string($item) && strlen($item) >= 1 && strlen($item) <= 40) {
+            $clean = trim(preg_replace('/[^a-zA-Z0-9 _\-]/', '', $item));
+            if ($clean !== '') {
+                $out[] = $clean;
+            }
+        }
+        if (count($out) >= $maxItems) break;
+    }
+    return array_values(array_unique($out));
+}
+
+function sanitize_progress(array $raw): array {
+    $base = default_progress();
+    return [
+        'xp' => max(0, min(500000, (int)($raw['xp'] ?? $base['xp']))),
+        'answered' => max(0, min(500000, (int)($raw['answered'] ?? $base['answered']))),
+        'correct' => max(0, min(500000, (int)($raw['correct'] ?? $base['correct']))),
+        'streak' => max(0, min(10000, (int)($raw['streak'] ?? $base['streak']))),
+        'bestStreak' => max(0, min(10000, (int)($raw['bestStreak'] ?? $base['bestStreak']))),
+        'perfectRounds' => max(0, min(10000, (int)($raw['perfectRounds'] ?? $base['perfectRounds']))),
+        'booksSorted' => max(0, min(10000, (int)($raw['booksSorted'] ?? $base['booksSorted']))),
+        'booksStudied' => sanitize_string_list($raw['booksStudied'] ?? [], 66),
+        'completedUnits' => sanitize_string_list($raw['completedUnits'] ?? [], 30),
+        'updatedAt' => date('c'),
+    ];
+}
+
+function decode_progress(?string $json): array {
+    if (!$json) return default_progress();
+    $decoded = json_decode($json, true);
+    if (!is_array($decoded)) return default_progress();
+    return array_merge(default_progress(), $decoded);
+}
+
+function current_user_row(PDO $pdo): ?array {
+    $uid = (int)($_SESSION['study_user_id'] ?? 0);
+    if ($uid <= 0) return null;
+    $stmt = $pdo->prepare('SELECT id, username, display_name, progress_json FROM users WHERE id = ? LIMIT 1');
+    $stmt->execute([$uid]);
+    $row = $stmt->fetch();
+    return $row ?: null;
+}
+
+function format_user_payload(array $row): array {
+    return [
+        'id' => (int)$row['id'],
+        'username' => (string)$row['username'],
+        'name' => (string)$row['display_name'],
+        'picture' => '',
+    ];
+}
+
+$action = $_GET['action'] ?? '';
+$input = [];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $rawBody = file_get_contents('php://input');
+    $parsed = json_decode($rawBody ?: '', true);
+    if (is_array($parsed)) {
+        $input = $parsed;
+    }
+}
+
+// --- POST ?action=register ---
+if ($action === 'register') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
+    }
+    $username = trim((string)($input['username'] ?? ''));
+    $displayName = trim((string)($input['display_name'] ?? $username));
+    $password = (string)($input['password'] ?? '');
+
+    if (!preg_match('/^[a-zA-Z0-9_-]{3,24}$/', $username)) {
+        respond(['ok' => false, 'error' => 'Username must be 3–24 characters (letters, numbers, _ or -).'], 400);
+    }
+    if (mb_strlen($displayName) < 1 || mb_strlen($displayName) > 40) {
+        $displayName = $username;
+    }
+    if (strlen($password) < 8 || strlen($password) > 128) {
+        respond(['ok' => false, 'error' => 'Password must be at least 8 characters long.'], 400);
+    }
+
+    $pdo = get_db($dbFile);
+    $check = $pdo->prepare('SELECT id FROM users WHERE username = ? LIMIT 1');
+    $check->execute([$username]);
+    if ($check->fetch()) {
+        respond(['ok' => false, 'error' => 'That username is already taken. Please choose another.'], 409);
+    }
+
+    $initialProgress = isset($input['progress']) && is_array($input['progress'])
+        ? sanitize_progress($input['progress'])
+        : default_progress();
+    $now = date('c');
+
+    $stmt = $pdo->prepare('
+        INSERT INTO users (username, display_name, password_hash, progress_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+    ');
+    $stmt->execute([
+        $username,
+        $displayName,
+        hash_password_secure($password),
+        json_encode($initialProgress, JSON_UNESCAPED_UNICODE),
+        $now,
+        $now,
+    ]);
+
+    $newId = (int)$pdo->lastInsertId();
+    session_regenerate_id(true);
+    $_SESSION['study_user_id'] = $newId;
+
+    respond([
+        'ok' => true,
+        'user' => [
+            'id' => $newId,
+            'username' => $username,
+            'name' => $displayName,
+            'picture' => '',
+        ],
+        'progress' => $initialProgress,
+    ], 201);
+}
+
+// --- POST ?action=login ---
+if ($action === 'login') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
+    }
+    $username = trim((string)($input['username'] ?? ''));
+    $password = (string)($input['password'] ?? '');
+
+    if ($username === '' || $password === '') {
+        respond(['ok' => false, 'error' => 'Please enter both username and password.'], 400);
+    }
+
+    $pdo = get_db($dbFile);
+    $stmt = $pdo->prepare('SELECT id, username, display_name, password_hash, progress_json FROM users WHERE username = ? LIMIT 1');
+    $stmt->execute([$username]);
+    $row = $stmt->fetch();
+
+    if (!$row || !password_verify($password, (string)$row['password_hash'])) {
+        respond(['ok' => false, 'error' => 'Invalid username or password.'], 401);
+    }
+
+    session_regenerate_id(true);
+    $_SESSION['study_user_id'] = (int)$row['id'];
+
+    respond([
+        'ok' => true,
+        'user' => format_user_payload($row),
+        'progress' => decode_progress((string)$row['progress_json']),
+    ]);
+}
+
+// --- POST/GET ?action=logout ---
+if ($action === 'logout') {
+    $_SESSION = [];
+    if (ini_get('session.use_cookies')) {
+        $params = session_get_cookie_params();
+        setcookie(session_name(), '', time() - 42000, $params['path'], $params['domain'], $params['secure'], $params['httponly']);
+    }
+    session_destroy();
+    respond(['ok' => true]);
+}
+
+// --- GET ?action=me ---
+if ($action === 'me') {
+    $pdo = get_db($dbFile);
+    $row = current_user_row($pdo);
+    if (!$row) {
+        respond(['ok' => true, 'authenticated' => false]);
+    }
+    respond([
+        'ok' => true,
+        'authenticated' => true,
+        'user' => format_user_payload($row),
+        'progress' => decode_progress((string)$row['progress_json']),
+    ]);
+}
+
+// --- POST ?action=save ---
+if ($action === 'save') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
+    }
+    $pdo = get_db($dbFile);
+    $row = current_user_row($pdo);
+    if (!$row) {
+        respond(['ok' => false, 'error' => 'Sign in to save progress.'], 401);
+    }
+    $raw = $input['progress'] ?? null;
+    if (!is_array($raw)) {
+        respond(['ok' => false, 'error' => 'Missing progress payload.'], 400);
+    }
+
+    $clean = sanitize_progress($raw);
+    $stmt = $pdo->prepare('UPDATE users SET progress_json = ?, updated_at = ? WHERE id = ?');
+    $stmt->execute([json_encode($clean, JSON_UNESCAPED_UNICODE), date('c'), (int)$row['id']]);
+
+    respond(['ok' => true, 'progress' => $clean]);
+}
+
+// --- GET ?action=leaderboard ---
+if ($action === 'leaderboard') {
+    $pdo = get_db($dbFile);
+    $meId = (int)($_SESSION['study_user_id'] ?? 0);
+    $stmt = $pdo->query('SELECT id, username, display_name, progress_json FROM users');
+    $rows = [];
+
+    foreach ($stmt->fetchAll() as $u) {
+        $p = decode_progress((string)$u['progress_json']);
+        $xp = (int)$p['xp'];
+        $answered = (int)$p['answered'];
+        $correct = (int)$p['correct'];
+        $accuracy = $answered > 0 ? (int)round(($correct / $answered) * 100) : 0;
+        $level = (int)floor($xp / 100) + 1;
+        $rows[] = [
+            'username' => (string)$u['display_name'],
+            'picture' => '',
+            'xp' => $xp,
+            'level' => $level,
+            'accuracy' => $accuracy,
+            'answered' => $answered,
+            'bestStreak' => (int)$p['bestStreak'],
+            'completedCount' => count($p['completedUnits']),
+            'booksStudiedCount' => count($p['booksStudied']),
+            'isMe' => ($meId > 0 && (int)$u['id'] === $meId),
+        ];
+    }
+
+    usort($rows, function ($a, $b) {
+        if ($b['xp'] !== $a['xp']) return $b['xp'] <=> $a['xp'];
+        if ($b['accuracy'] !== $a['accuracy']) return $b['accuracy'] <=> $a['accuracy'];
+        return $b['bestStreak'] <=> $a['bestStreak'];
+    });
+
+    foreach ($rows as $idx => &$r) {
+        $r['rank'] = $idx + 1;
+    }
+    unset($r);
+
+    respond([
+        'ok' => true,
+        'totalUsers' => count($rows),
+        'leaders' => $rows,
+    ]);
+}
+
+// --- GET ?action=verse&ref=...&translation=web|kjv ---
+if ($action === 'verse') {
+    $rawRef = trim((string)($_GET['ref'] ?? ''));
+    $translation = strtolower(trim((string)($_GET['translation'] ?? 'web')));
+    if (!in_array($translation, ['web', 'kjv'], true)) {
+        $translation = 'web';
+    }
+    if ($rawRef === '' || strlen($rawRef) > 80) {
+        respond(['ok' => false, 'error' => 'Invalid scripture reference.'], 400);
+    }
+
+    $normRef = str_replace(["\u{2013}", "\u{2014}", '–', '—'], '-', $rawRef);
+    $normRef = preg_replace('/\s+/', ' ', trim($normRef));
+
+    $cacheDir = $dataDir . '/verse_cache';
+    if (!is_dir($cacheDir)) {
+        @mkdir($cacheDir, 0755, true);
+    }
+    $cacheFile = $cacheDir . '/' . sha1(strtolower($normRef) . '|' . $translation) . '.json';
+
+    if (file_exists($cacheFile)) {
+        $cached = json_decode((string)@file_get_contents($cacheFile), true);
+        if (is_array($cached) && !empty($cached['text'])) {
+            respond(['ok' => true, 'cached' => true] + $cached);
+        }
+    }
+
+    $url = 'https://bible-api.com/' . rawurlencode($normRef) . '?translation=' . rawurlencode($translation);
+    $body = false;
+
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 8,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_USERAGENT => 'WoodsonBibleBasics/1.0',
+        ]);
+        $res = curl_exec($ch);
+        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($res !== false && $code === 200) {
+            $body = $res;
+        }
+    } else {
+        $ctx = stream_context_create(['http' => ['timeout' => 8, 'header' => "User-Agent: WoodsonBibleBasics/1.0\r\n"]]);
+        $res = @file_get_contents($url, false, $ctx);
+        if ($res !== false) {
+            $body = $res;
+        }
+    }
+
+    if ($body === false) {
+        respond(['ok' => false, 'error' => 'Could not load that verse right now.'], 502);
+    }
+
+    $data = json_decode($body, true);
+    if (!is_array($data) || empty($data['text'])) {
+        respond(['ok' => false, 'error' => 'Verse not found in public domain archive.'], 404);
+    }
+
+    $payload = [
+        'reference' => (string)($data['reference'] ?? $normRef),
+        'translation_id' => $translation,
+        'translation_name' => $translation === 'kjv' ? 'King James Version (KJV · Public Domain)' : 'World English Bible (WEB · Public Domain)',
+        'text' => trim((string)$data['text']),
+        'verses' => is_array($data['verses'] ?? null) ? $data['verses'] : [],
+    ];
+
+    @file_put_contents($cacheFile, json_encode($payload, JSON_UNESCAPED_UNICODE), LOCK_EX);
+    respond(['ok' => true, 'cached' => false] + $payload);
+}
+
+respond(['ok' => false, 'error' => 'Unknown action.'], 400);

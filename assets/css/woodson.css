@@ -1,0 +1,1479 @@
+/* ==========================================================================
+   Woodson Chapel Church of Christ — Responsive Editorial Stylesheet
+   Grounded in Woodson's cedar-and-cross slate blue (#45607c), warm limestone
+   paper (#f8f5ef), and terracotta hospitality (#b55435).
+   ========================================================================== */
+
+:root {
+    --paper: #f8f5ef;
+    --paper-alt: #efeae0;
+    --surface: #ffffff;
+    --ink: #1e2a36;
+    --ink-soft: #4c5967;
+    --ink-faint: #6e7a86;
+    --slate: #45607c;
+    --slate-deep: #243649;
+    --slate-darker: #192634;
+    --slate-mist: #dce3eb;
+    --slate-tint: #eef2f6;
+    --clay: #b55435;
+    --clay-dark: #964125;
+    --clay-tint: #fbf0ec;
+    --cedar: #3f5e4d;
+    --cedar-tint: #eaf1ed;
+    --rule: #ddd6c7;
+    --rule-strong: #c8bfb0;
+
+    --font-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
+    --font-sans: 'Source Sans 3', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+    --max-w: 1220px;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --shadow-soft: 0 10px 28px -12px rgba(25, 38, 52, 0.12);
+    --shadow-card: 0 2px 8px rgba(25, 38, 52, 0.05);
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    margin: 0;
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 17px;
+    line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+}
+
+img {
+    max-width: 100%;
+    height: auto;
+    display: block;
+}
+
+a {
+    color: var(--slate);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    transition: color 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+}
+
+a:hover {
+    color: var(--clay);
+}
+
+h1, h2, h3, h4 {
+    font-family: var(--font-serif);
+    color: var(--ink);
+    font-weight: 500;
+    line-height: 1.18;
+    margin: 0 0 0.65rem;
+    letter-spacing: -0.015em;
+}
+
+p {
+    margin: 0 0 1.1rem;
+}
+
+p:last-child {
+    margin-bottom: 0;
+}
+
+.container {
+    width: 100%;
+    max-width: var(--max-w);
+    margin: 0 auto;
+    padding: 0 1.35rem;
+}
+
+.skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    background: var(--slate-deep);
+    color: #fff;
+    padding: 0.75rem 1.25rem;
+    z-index: 1000;
+}
+.skip-link:focus {
+    left: 1rem;
+    top: 1rem;
+}
+
+/* --------------------------------------------------------------------------
+   Top Welcome / Live Schedule Ribbon
+   -------------------------------------------------------------------------- */
+.top-bar {
+    background-color: var(--slate-darker);
+    color: rgba(255, 255, 255, 0.88);
+    font-size: 0.9rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.top-bar-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.next-service-callout {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+.pulse-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: #e28765;
+    flex-shrink: 0;
+}
+
+.top-bar-links {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    flex-wrap: wrap;
+}
+
+.top-bar a {
+    color: rgba(255, 255, 255, 0.9);
+    text-decoration: none;
+    font-weight: 500;
+}
+
+.top-bar a:hover {
+    color: #f3b59e;
+    text-decoration: underline;
+}
+
+.top-bar-sep {
+    opacity: 0.35;
+}
+
+/* --------------------------------------------------------------------------
+   Site Header & Navigation
+   -------------------------------------------------------------------------- */
+.site-header {
+    position: sticky;
+    top: 0;
+    z-index: 200;
+    background-color: rgba(248, 245, 239, 0.96);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--rule);
+}
+
+.header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+    min-height: 78px;
+}
+
+.brand-logo {
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+    flex-shrink: 0;
+}
+
+.brand-logo img {
+    height: 46px;
+    width: auto;
+}
+
+.primary-nav {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.nav-link {
+    text-decoration: none;
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 0.97rem;
+    padding: 0.5rem 0.78rem;
+    border-radius: var(--radius-sm);
+    position: relative;
+}
+
+.nav-link:hover {
+    color: var(--clay);
+    background-color: rgba(69, 96, 124, 0.06);
+}
+
+.nav-link.is-active {
+    color: var(--slate-deep);
+    background-color: var(--slate-mist);
+}
+
+.header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-shrink: 0;
+}
+
+/* Buttons */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    font-family: var(--font-sans);
+    font-weight: 600;
+    font-size: 0.97rem;
+    line-height: 1.2;
+    padding: 0.72rem 1.25rem;
+    border-radius: var(--radius-sm);
+    text-decoration: none;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+}
+
+.btn:active {
+    transform: translateY(1px);
+}
+
+.btn-primary {
+    background-color: var(--clay);
+    color: #fff;
+}
+.btn-primary:hover {
+    background-color: var(--clay-dark);
+    color: #fff;
+}
+
+.btn-slate {
+    background-color: var(--slate-deep);
+    color: #fff;
+}
+.btn-slate:hover {
+    background-color: var(--ink);
+    color: #fff;
+}
+
+.btn-outline {
+    background-color: transparent;
+    border-color: var(--rule-strong);
+    color: var(--ink);
+}
+.btn-outline:hover {
+    border-color: var(--slate);
+    background-color: var(--surface);
+    color: var(--slate-deep);
+}
+
+.btn-light {
+    background-color: #fff;
+    color: var(--slate-deep);
+}
+.btn-light:hover {
+    background-color: var(--paper-alt);
+    color: var(--ink);
+}
+
+.btn-ghost-light {
+    background-color: transparent;
+    border-color: rgba(255, 255, 255, 0.35);
+    color: #fff;
+}
+.btn-ghost-light:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+    border-color: #fff;
+    color: #fff;
+}
+
+.btn-sm {
+    padding: 0.52rem 0.95rem;
+    font-size: 0.9rem;
+}
+
+/* Mobile Menu Button & Drawer */
+.menu-toggle {
+    display: none;
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    color: var(--ink);
+    border-radius: var(--radius-sm);
+    padding: 0.5rem 0.8rem;
+    font-family: var(--font-sans);
+    font-size: 0.95rem;
+    font-weight: 600;
+    align-items: center;
+    gap: 0.45rem;
+    cursor: pointer;
+}
+
+.mobile-drawer {
+    display: none;
+    background: var(--paper);
+    border-bottom: 2px solid var(--rule-strong);
+    padding: 1.25rem 1.35rem 1.75rem;
+}
+
+.mobile-drawer.is-open {
+    display: block;
+}
+
+.mobile-nav-list {
+    list-style: none;
+    padding: 0;
+    margin: 0 0 1.25rem;
+    display: grid;
+    gap: 0.35rem;
+}
+
+.mobile-nav-list a {
+    display: block;
+    padding: 0.7rem 0.85rem;
+    text-decoration: none;
+    color: var(--ink);
+    font-weight: 600;
+    font-size: 1.08rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid transparent;
+}
+
+.mobile-nav-list a.is-active {
+    background: var(--slate-mist);
+    color: var(--slate-deep);
+}
+
+.mobile-drawer-meta {
+    border-top: 1px solid var(--rule);
+    padding-top: 1rem;
+    font-size: 0.95rem;
+    color: var(--ink-soft);
+    display: grid;
+    gap: 0.75rem;
+}
+
+.mobile-drawer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+/* --------------------------------------------------------------------------
+   Editorial Labels, Kickers & Section Framing
+   -------------------------------------------------------------------------- */
+.eyebrow {
+    display: inline-block;
+    font-family: var(--font-sans);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--clay);
+    margin-bottom: 0.55rem;
+}
+
+.eyebrow-slate {
+    color: var(--slate);
+}
+
+.eyebrow-light {
+    color: #f0b199;
+}
+
+.section {
+    padding: 4.5rem 0;
+}
+
+.section-tight {
+    padding: 3rem 0;
+}
+
+.section-alt {
+    background-color: var(--paper-alt);
+    border-top: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
+}
+
+.section-dark {
+    background-color: var(--slate-deep);
+    color: rgba(255, 255, 255, 0.9);
+}
+
+.section-dark h2,
+.section-dark h3,
+.section-dark h4 {
+    color: #fff;
+}
+
+.section-header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1.5rem;
+    margin-bottom: 2.35rem;
+    flex-wrap: wrap;
+}
+
+.section-header-copy {
+    max-width: 660px;
+}
+
+.section-title {
+    font-size: clamp(1.85rem, 3.1vw, 2.55rem);
+    margin-bottom: 0.55rem;
+}
+
+.section-lead {
+    font-size: 1.1rem;
+    color: var(--ink-soft);
+}
+
+/* --------------------------------------------------------------------------
+   Homepage Hero — Asymmetric Editorial Split
+   -------------------------------------------------------------------------- */
+.hero-home {
+    padding: 3.25rem 0 3.75rem;
+    border-bottom: 1px solid var(--rule);
+}
+
+.hero-grid {
+    display: grid;
+    grid-template-columns: 1.08fr 0.92fr;
+    gap: 2.75rem;
+    align-items: center;
+}
+
+.hero-title {
+    font-size: clamp(2.25rem, 4.2vw, 3.45rem);
+    line-height: 1.1;
+    margin-bottom: 1.1rem;
+    color: var(--ink);
+}
+
+.hero-title em {
+    font-style: italic;
+    color: var(--slate);
+    font-weight: 500;
+}
+
+.hero-welcome {
+    font-size: 1.14rem;
+    color: var(--ink-soft);
+    max-width: 58ch;
+    margin-bottom: 1.65rem;
+}
+
+.hero-cta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-bottom: 1.9rem;
+}
+
+.hero-reassurance {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+    padding-top: 1.35rem;
+    border-top: 1px solid var(--rule);
+}
+
+.reassurance-item strong {
+    display: block;
+    font-size: 0.96rem;
+    color: var(--ink);
+    margin-bottom: 0.15rem;
+}
+
+.reassurance-item span {
+    display: block;
+    font-size: 0.88rem;
+    color: var(--ink-soft);
+    line-height: 1.4;
+}
+
+/* Hero Photo Composition */
+.hero-visual {
+    position: relative;
+}
+
+.hero-main-photo {
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    border: 1px solid var(--rule);
+    box-shadow: var(--shadow-soft);
+    aspect-ratio: 4 / 3;
+    background: var(--slate-mist);
+}
+
+.hero-main-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.hero-inset-row {
+    display: grid;
+    grid-template-columns: 0.95fr 1.05fr;
+    gap: 0.9rem;
+    margin-top: 0.9rem;
+}
+
+.hero-inset-photo {
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    border: 1px solid var(--rule);
+    height: 156px;
+}
+
+.hero-inset-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.hero-note-card {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-left: 4px solid var(--clay);
+    border-radius: var(--radius-md);
+    padding: 1rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    box-shadow: var(--shadow-card);
+}
+
+.hero-note-card blockquote {
+    margin: 0 0 0.35rem;
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-size: 1.02rem;
+    line-height: 1.38;
+    color: var(--ink);
+}
+
+.hero-note-card cite {
+    font-style: normal;
+    font-size: 0.83rem;
+    font-weight: 600;
+    color: var(--ink-faint);
+}
+
+/* --------------------------------------------------------------------------
+   Service Times & Campus Ledger Strip
+   -------------------------------------------------------------------------- */
+.schedule-band {
+    background: var(--surface);
+    border-bottom: 1px solid var(--rule);
+    padding: 2.1rem 0;
+}
+
+.schedule-ledger {
+    display: grid;
+    grid-template-columns: 1.15fr 1.15fr 1.1fr;
+    gap: 1.75rem;
+    align-items: start;
+}
+
+.ledger-col {
+    padding-right: 1.25rem;
+    border-right: 1px solid var(--rule);
+}
+
+.ledger-col:last-child {
+    border-right: none;
+    padding-right: 0;
+}
+
+.ledger-heading {
+    font-family: var(--font-sans);
+    font-size: 0.82rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--slate);
+    margin-bottom: 0.75rem;
+}
+
+.time-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.5rem;
+}
+
+.time-list li {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.75rem;
+    padding-bottom: 0.45rem;
+    border-bottom: 1px dashed var(--rule);
+    font-size: 0.98rem;
+}
+
+.time-list li:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+}
+
+.time-label {
+    color: var(--ink);
+    font-weight: 500;
+}
+
+.time-label small {
+    display: block;
+    font-size: 0.82rem;
+    color: var(--ink-faint);
+    font-weight: 400;
+}
+
+.time-hour {
+    font-weight: 700;
+    color: var(--slate-deep);
+    white-space: nowrap;
+}
+
+.location-box address {
+    font-style: normal;
+    font-size: 1rem;
+    color: var(--ink);
+    margin-bottom: 0.65rem;
+    line-height: 1.48;
+}
+
+.location-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.85rem;
+    font-size: 0.94rem;
+    font-weight: 600;
+}
+
+/* --------------------------------------------------------------------------
+   Subpage Masthead
+   -------------------------------------------------------------------------- */
+.page-masthead {
+    background-color: var(--paper-alt);
+    border-bottom: 1px solid var(--rule);
+    padding: 3.1rem 0 2.8rem;
+}
+
+.masthead-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 0.75fr;
+    gap: 2.25rem;
+    align-items: end;
+}
+
+.page-title {
+    font-size: clamp(2.1rem, 3.8vw, 3.05rem);
+    margin-bottom: 0.65rem;
+}
+
+.page-subtitle {
+    font-size: 1.14rem;
+    color: var(--ink-soft);
+    max-width: 62ch;
+}
+
+.masthead-aside {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+    padding: 1.15rem 1.3rem;
+}
+
+/* --------------------------------------------------------------------------
+   Interactive Life-Stage & Class Explorer (Homepage)
+   -------------------------------------------------------------------------- */
+.stage-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.65rem;
+}
+
+.stage-tab {
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-weight: 600;
+    font-size: 0.94rem;
+    padding: 0.58rem 1.05rem;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: all 0.16s ease;
+}
+
+.stage-tab:hover {
+    border-color: var(--slate);
+    color: var(--slate-deep);
+}
+
+.stage-tab.is-active {
+    background: var(--slate-deep);
+    border-color: var(--slate-deep);
+    color: #fff;
+}
+
+.stage-panel {
+    display: none;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: var(--shadow-card);
+}
+
+.stage-panel.is-active {
+    display: grid;
+    grid-template-columns: 0.95fr 1.05fr;
+}
+
+.stage-panel-media {
+    min-height: 310px;
+    background: var(--slate-mist);
+}
+
+.stage-panel-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.stage-panel-body {
+    padding: 2.1rem 2.25rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.stage-meta-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.9rem;
+}
+
+.meta-tag {
+    display: inline-block;
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 0.25rem 0.65rem;
+    border-radius: 4px;
+    background: var(--slate-tint);
+    color: var(--slate-deep);
+}
+
+.meta-tag-cedar {
+    background: var(--cedar-tint);
+    color: var(--cedar);
+}
+
+.meta-tag-clay {
+    background: var(--clay-tint);
+    color: var(--clay-dark);
+}
+
+/* --------------------------------------------------------------------------
+   Editorial Cards & Grids
+   -------------------------------------------------------------------------- */
+.grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.65rem;
+}
+
+.grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.5rem;
+}
+
+.grid-4 {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1.35rem;
+}
+
+.card {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: var(--shadow-card);
+}
+
+.card-media {
+    aspect-ratio: 16 / 10;
+    background: var(--slate-mist);
+    overflow: hidden;
+}
+
+.card-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.35s ease;
+}
+
+.card:hover .card-media img {
+    transform: scale(1.025);
+}
+
+.card-body {
+    padding: 1.45rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+}
+
+.card-title {
+    font-size: 1.35rem;
+    margin-bottom: 0.45rem;
+}
+
+.card-footer {
+    margin-top: auto;
+    padding-top: 1rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.85rem;
+    font-weight: 600;
+    font-size: 0.94rem;
+}
+
+/* --------------------------------------------------------------------------
+   Tuesdays With Philip & Livestream Feature Band
+   -------------------------------------------------------------------------- */
+.media-feature-grid {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 2.5rem;
+    align-items: center;
+}
+
+.devotional-card {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: var(--radius-lg);
+    padding: 1.5rem;
+    display: grid;
+    grid-template-columns: 150px 1fr;
+    gap: 1.35rem;
+    align-items: center;
+}
+
+.devotional-card img {
+    width: 100%;
+    border-radius: var(--radius-sm);
+    background: #fff;
+}
+
+.video-frame-wrap {
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    aspect-ratio: 16 / 9;
+    background: #0f1822;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.28);
+}
+
+.video-frame-wrap iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Community Care / Neighbor Portal Highlight
+   -------------------------------------------------------------------------- */
+.care-layout {
+    display: grid;
+    grid-template-columns: 0.88fr 1.12fr;
+    gap: 2.25rem;
+    align-items: start;
+}
+
+.counselor-box {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-top: 4px solid var(--slate);
+    border-radius: var(--radius-md);
+    padding: 1.65rem;
+}
+
+.counselor-header {
+    display: flex;
+    align-items: center;
+    gap: 1.1rem;
+    margin-bottom: 1rem;
+}
+
+.counselor-header img {
+    width: 78px;
+    height: 78px;
+    border-radius: 50%;
+    object-fit: cover;
+    object-position: top center;
+    border: 2px solid var(--slate-mist);
+    flex-shrink: 0;
+}
+
+.care-items {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.15rem;
+}
+
+.care-item {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+    padding: 1.3rem 1.35rem;
+}
+
+.care-item h3 {
+    font-size: 1.2rem;
+    margin-bottom: 0.4rem;
+}
+
+/* --------------------------------------------------------------------------
+   Leadership & Deacon Portraits
+   -------------------------------------------------------------------------- */
+.leader-card {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: 200px 1fr;
+    box-shadow: var(--shadow-card);
+}
+
+.leader-photo {
+    background: var(--slate-mist);
+    min-height: 230px;
+}
+
+.leader-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+}
+
+.leader-info {
+    padding: 1.45rem 1.6rem;
+    display: flex;
+    flex-direction: column;
+}
+
+.leader-role {
+    font-size: 0.85rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--clay);
+    margin-bottom: 0.45rem;
+}
+
+.leader-bio {
+    font-size: 0.96rem;
+    color: var(--ink-soft);
+    margin-bottom: 0.9rem;
+}
+
+.deacon-card {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.deacon-photo {
+    aspect-ratio: 4 / 4.3;
+    background: var(--slate-mist);
+    overflow: hidden;
+}
+
+.deacon-photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+}
+
+.deacon-body {
+    padding: 1rem 1.15rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+}
+
+.deacon-name {
+    font-family: var(--font-serif);
+    font-size: 1.18rem;
+    font-weight: 600;
+    margin-bottom: 0.2rem;
+}
+
+.deacon-ministry {
+    font-size: 0.9rem;
+    color: var(--ink-soft);
+    margin-bottom: 0.75rem;
+}
+
+/* --------------------------------------------------------------------------
+   Campus Room Table / Adult Classes Directory
+   -------------------------------------------------------------------------- */
+.room-directory {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+}
+
+.room-row {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr 0.8fr;
+    gap: 1rem;
+    padding: 1rem 1.35rem;
+    border-bottom: 1px solid var(--rule);
+    align-items: center;
+}
+
+.room-row:last-child {
+    border-bottom: none;
+}
+
+.room-row-head {
+    background: var(--slate-tint);
+    font-weight: 700;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--slate-deep);
+}
+
+.room-badge {
+    display: inline-block;
+    font-weight: 700;
+    font-size: 0.88rem;
+    color: var(--slate-deep);
+    background: var(--paper-alt);
+    border: 1px solid var(--rule-strong);
+    padding: 0.2rem 0.6rem;
+    border-radius: 4px;
+    justify-self: start;
+}
+
+/* --------------------------------------------------------------------------
+   Events Rhythm & Calendar Cards
+   -------------------------------------------------------------------------- */
+.event-row-card {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+    padding: 1.15rem 1.35rem;
+    display: grid;
+    grid-template-columns: 74px 1fr auto;
+    gap: 1.25rem;
+    align-items: center;
+}
+
+.date-leaf {
+    background: var(--paper-alt);
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius-sm);
+    text-align: center;
+    padding: 0.5rem 0.35rem;
+}
+
+.date-leaf-month {
+    display: block;
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--clay);
+}
+
+.date-leaf-day {
+    display: block;
+    font-family: var(--font-serif);
+    font-size: 1.65rem;
+    font-weight: 600;
+    line-height: 1.05;
+    color: var(--ink);
+}
+
+/* --------------------------------------------------------------------------
+   Photo Strip / Authentic Congregation Moments
+   -------------------------------------------------------------------------- */
+.photo-mosaic {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.9rem;
+}
+
+.photo-mosaic figure {
+    margin: 0;
+    border-radius: var(--radius-md);
+    overflow: hidden;
+    border: 1px solid var(--rule);
+    aspect-ratio: 4 / 3;
+    position: relative;
+    background: var(--slate-mist);
+}
+
+.photo-mosaic img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.photo-mosaic figcaption {
+    position: absolute;
+    inset: auto 0 0 0;
+    background: linear-gradient(transparent, rgba(20, 30, 42, 0.82));
+    color: #fff;
+    font-size: 0.84rem;
+    font-weight: 500;
+    padding: 1.2rem 0.75rem 0.55rem;
+}
+
+/* --------------------------------------------------------------------------
+   Forms & Interactive Visit Planner
+   -------------------------------------------------------------------------- */
+.visit-form-card {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-lg);
+    padding: 2rem;
+    box-shadow: var(--shadow-card);
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+}
+
+.form-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.form-field-full {
+    grid-column: 1 / -1;
+}
+
+.form-field label {
+    font-weight: 600;
+    font-size: 0.92rem;
+    color: var(--ink);
+}
+
+.form-field input,
+.form-field select,
+.form-field textarea {
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    padding: 0.68rem 0.85rem;
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius-sm);
+    background: var(--paper);
+    color: var(--ink);
+}
+
+.form-field input:focus,
+.form-field select:focus,
+.form-field textarea:focus {
+    outline: 2px solid var(--slate);
+    border-color: var(--slate);
+    background: #fff;
+}
+
+/* Filter Search Input */
+.filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.75rem;
+}
+
+.search-input {
+    font-family: var(--font-sans);
+    font-size: 0.97rem;
+    padding: 0.6rem 0.95rem;
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    min-width: 250px;
+}
+
+/* --------------------------------------------------------------------------
+   Footer
+   -------------------------------------------------------------------------- */
+.site-footer {
+    background-color: var(--slate-darker);
+    color: rgba(255, 255, 255, 0.84);
+    padding: 4rem 0 2.25rem;
+    border-top: 4px solid var(--slate);
+}
+
+.footer-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 0.95fr 0.85fr 0.95fr;
+    gap: 2.25rem;
+    padding-bottom: 2.75rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.footer-logo img {
+    height: 44px;
+    width: auto;
+    margin-bottom: 1rem;
+}
+
+.site-footer h4 {
+    color: #fff;
+    font-family: var(--font-sans);
+    font-size: 0.88rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 0.95rem;
+}
+
+.footer-links {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: 0.48rem;
+    font-size: 0.96rem;
+}
+
+.site-footer a {
+    color: rgba(255, 255, 255, 0.84);
+    text-decoration: none;
+}
+
+.site-footer a:hover {
+    color: #f3b59e;
+    text-decoration: underline;
+}
+
+.footer-bottom {
+    padding-top: 1.5rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: 0.88rem;
+    color: rgba(255, 255, 255, 0.6);
+}
+
+/* --------------------------------------------------------------------------
+   Responsive Breakpoints
+   -------------------------------------------------------------------------- */
+@media (max-width: 1080px) {
+    .primary-nav,
+    .header-actions .hide-tablet {
+        display: none;
+    }
+
+    .menu-toggle {
+        display: inline-flex;
+    }
+
+    .hero-grid,
+    .media-feature-grid,
+    .care-layout,
+    .masthead-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .schedule-ledger {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .schedule-ledger .ledger-col:nth-child(2) {
+        border-right: none;
+        padding-right: 0;
+    }
+
+    .schedule-ledger .ledger-col:nth-child(3) {
+        grid-column: 1 / -1;
+        border-top: 1px solid var(--rule);
+        padding-top: 1.25rem;
+    }
+
+    .grid-4 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .leader-card {
+        grid-template-columns: 170px 1fr;
+    }
+
+    .footer-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media (max-width: 780px) {
+    body {
+        font-size: 16.5px;
+    }
+
+    .section {
+        padding: 3.25rem 0;
+    }
+
+    .top-bar-links {
+        display: none;
+    }
+
+    .brand-logo img {
+        height: 38px;
+    }
+
+    .hero-home {
+        padding: 2.1rem 0 2.75rem;
+    }
+
+    .hero-reassurance,
+    .hero-inset-row,
+    .schedule-ledger,
+    .grid-2,
+    .grid-3,
+    .care-items,
+    .form-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .ledger-col {
+        border-right: none;
+        padding-right: 0;
+        border-bottom: 1px solid var(--rule);
+        padding-bottom: 1.25rem;
+    }
+
+    .ledger-col:last-child {
+        border-bottom: none;
+        padding-bottom: 0;
+    }
+
+    .stage-tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        padding-bottom: 0.4rem;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    .stage-tab {
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .stage-panel.is-active {
+        grid-template-columns: 1fr;
+    }
+
+    .stage-panel-media {
+        min-height: 220px;
+        max-height: 260px;
+    }
+
+    .stage-panel-body {
+        padding: 1.45rem;
+    }
+
+    .devotional-card {
+        grid-template-columns: 1fr;
+        text-align: left;
+    }
+
+    .devotional-card img {
+        max-width: 180px;
+    }
+
+    .leader-card {
+        grid-template-columns: 1fr;
+    }
+
+    .leader-photo {
+        aspect-ratio: 4 / 3.4;
+        min-height: 0;
+    }
+
+    .grid-4 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .photo-mosaic {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .room-row {
+        grid-template-columns: 1fr;
+        gap: 0.35rem;
+    }
+
+    .room-row-head {
+        display: none;
+    }
+
+    .event-row-card {
+        grid-template-columns: 64px 1fr;
+    }
+
+    .event-row-card .event-actions {
+        grid-column: 1 / -1;
+    }
+
+    .footer-grid {
+        grid-template-columns: 1fr;
+        gap: 1.85rem;
+    }
+}
+
+@media (max-width: 480px) {
+    .grid-4 {
+        grid-template-columns: 1fr;
+    }
+
+    .header-actions .btn-visit-top {
+        display: none;
+    }
+}
