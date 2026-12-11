@@ -13,6 +13,20 @@
     if (!DATA || !EXTRA) return;
 
     var STORAGE_PROG = 'woodson_study_guest_progress_v3';
+    var STORAGE_GUEST_NAME = 'woodson_study_guest_name_v1';
+
+    function getGuestName() {
+        try {
+            var existing = localStorage.getItem(STORAGE_GUEST_NAME);
+            if (existing) return existing;
+            var num = Math.floor(1000 + Math.random() * 9000);
+            var label = 'Guest ' + num;
+            localStorage.setItem(STORAGE_GUEST_NAME, label);
+            return label;
+        } catch (e) {
+            return 'Guest 1001';
+        }
+    }
     var ALL_QUESTIONS = DATA.questions.concat(
         EXTRA.characterQuestions || [],
         PILLARS.questions || [],
@@ -469,11 +483,14 @@
             progress.completedUnits.length + ' / ' + UNIT_META.length + ' Categories · ' + totalAvailableQs + ' Questions';
 
         // Profile
+        var guestLabel = getGuestName();
+        var headerNameEl = document.getElementById('headerUsername');
+        if (headerNameEl) headerNameEl.textContent = authUser ? authUser.name : guestLabel;
         setAvatarEl(document.getElementById('profileAvatar'), authUser);
-        document.getElementById('profileUsername').textContent = authUser ? authUser.name : 'Guest Player';
+        document.getElementById('profileUsername').textContent = authUser ? authUser.name : guestLabel;
         document.getElementById('profileSyncStatus').textContent = authUser
             ? ('Signed in as @' + (authUser.username || authUser.name) + ' · Progress synced')
-            : 'Guest mode (this device only) · Sign in to join the leaderboard';
+            : ('Playing as ' + guestLabel + ' · Create an account anytime to keep this progress on the leaderboard');
 
         var profSignInBtn = document.getElementById('profileSignInBtn');
         if (profSignInBtn) profSignInBtn.hidden = !!authUser;
@@ -1466,17 +1483,18 @@
         }
     }
 
-    sorterBtnOT.addEventListener('click', function () { handleSorterGuess('OT'); });
-    sorterBtnNT.addEventListener('click', function () { handleSorterGuess('NT'); });
-    sorterNextBtn.addEventListener('click', function () {
+    if (sorterBtnOT) sorterBtnOT.addEventListener('click', function () { handleSorterGuess('OT'); });
+    if (sorterBtnNT) sorterBtnNT.addEventListener('click', function () { handleSorterGuess('NT'); });
+    if (sorterNextBtn) sorterNextBtn.addEventListener('click', function () {
         sorterIdx += 1;
         renderSorterBook();
     });
-    sorterRestartBtn.addEventListener('click', startSorterRound);
+    if (sorterRestartBtn) sorterRestartBtn.addEventListener('click', startSorterRound);
 
     // --- Init ---
     startSorterRound();
     renderCharacters();
+    renderAllProgress();
 
     fetchMe().then(function (res) {
         renderBooksKeyPoints();
