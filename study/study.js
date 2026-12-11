@@ -10,6 +10,7 @@
     var PILLARS = window.WOODSON_STUDY_PILLARS || { questions: [] };
     var LESSER = window.WOODSON_STUDY_LESSER || { questions: [] };
     var MORE = window.WOODSON_STUDY_MORE || { questions: [] };
+    var EXPERT = window.WOODSON_STUDY_EXPERT || { questions: [] };
     if (!DATA || !EXTRA) return;
 
     var STORAGE_PROG = 'woodson_study_guest_progress_v3';
@@ -31,8 +32,16 @@
         EXTRA.characterQuestions || [],
         PILLARS.questions || [],
         LESSER.questions || [],
-        MORE.questions || []
+        MORE.questions || [],
+        EXPERT.questions || []
     );
+
+    var DIFFICULTY_LEVELS = [
+        { key: 'easy', label: 'Easy', tier: 1 },
+        { key: 'medium', label: 'Medium', tier: 2 },
+        { key: 'hard', label: 'Hard', tier: 3 },
+        { key: 'expert', label: 'Expert', tier: 4 }
+    ];
 
     var UNIT_META = [
         { id: 'pillars', icon: '&#127963;', title: 'Pillars of the Faith', desc: 'Plan of Salvation, Scripture authority, one church & Christ as Head' },
@@ -622,28 +631,60 @@
     document.getElementById('refreshLeaderboardBtn').addEventListener('click', loadLeaderboard);
 
     // --- Learn Path Units ---
+    function isLevelCompleted(unitId, levelKey) {
+        if (progress.completedUnits.indexOf(unitId + '_' + levelKey) !== -1) return true;
+        if (levelKey === 'easy' && progress.completedUnits.indexOf(unitId) !== -1) return true;
+        return false;
+    }
+
+    function isLevelUnlocked(unitId, levelIdx) {
+        if (levelIdx === 0) return true;
+        var prevKey = DIFFICULTY_LEVELS[levelIdx - 1].key;
+        return isLevelCompleted(unitId, prevKey);
+    }
+
     function renderUnitList() {
         var list = document.getElementById('unitList');
         if (!list) return;
         list.innerHTML = '';
         UNIT_META.forEach(function (u) {
-            var isDone = progress.completedUnits.indexOf(u.id) !== -1;
-            var btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'unit-card' + (isDone ? ' is-done' : '');
-            btn.innerHTML =
-                '<span class="unit-icon" aria-hidden="true">' + (isDone ? '&#10003;' : u.icon) + '</span>' +
-                '<span class="unit-info">' +
-                    '<span class="unit-title"></span>' +
-                    '<span class="unit-desc"></span>' +
-                '</span>' +
-                '<span class="unit-status">' + (isDone ? 'Done' : 'Start &rarr;') + '</span>';
-            btn.querySelector('.unit-title').textContent = u.title;
-            btn.querySelector('.unit-desc').textContent = u.desc;
-            btn.addEventListener('click', function () {
-                openQuiz(u.id, u.title);
+            var allDone = isLevelCompleted(u.id, 'expert');
+            var anyDone = isLevelCompleted(u.id, 'easy');
+            var card = document.createElement('div');
+            card.className = 'unit-card unit-card-leveled' + (allDone ? ' is-done' : '');
+
+            var topHtml =
+                '<div class="unit-card-top">' +
+                    '<span class="unit-icon" aria-hidden="true">' + (allDone ? '&#10003;' : u.icon) + '</span>' +
+                    '<span class="unit-info">' +
+                        '<span class="unit-title"></span>' +
+                        '<span class="unit-desc"></span>' +
+                    '</span>' +
+                '</div>' +
+                '<div class="unit-levels-row"></div>';
+
+            card.innerHTML = topHtml;
+            card.querySelector('.unit-title').textContent = u.title;
+            card.querySelector('.unit-desc').textContent = u.desc;
+
+            var levelsRow = card.querySelector('.unit-levels-row');
+            DIFFICULTY_LEVELS.forEach(function (lvl, idx) {
+                var done = isLevelCompleted(u.id, lvl.key);
+                var unlocked = isLevelUnlocked(u.id, idx);
+                var lBtn = document.createElement('button');
+                lBtn.type = 'button';
+                lBtn.className = 'unit-level-btn' + (done ? ' is-done' : (unlocked ? ' is-unlocked' : ' is-locked'));
+                lBtn.disabled = !unlocked;
+                lBtn.innerHTML = (done ? '&#10003; ' : (unlocked ? '' : '&#128274; ')) + lvl.label;
+                if (unlocked) {
+                    lBtn.addEventListener('click', function () {
+                        openQuiz(u.id, u.title, lvl.key);
+                    });
+                }
+                levelsRow.appendChild(lBtn);
             });
-            list.appendChild(btn);
+
+            list.appendChild(card);
         });
     }
 
@@ -815,22 +856,23 @@
     // =========================================================================
     // DYNAMIC BOOK KEY POINTS QUIZ GENERATOR (PROGRESSIVE MASTERY TIERS)
     // =========================================================================
-    function generateBookKeyPointsQuiz(count) {
+    function generateBookKeyPointsQuiz(count, forcedTier) {
         var studiedCount = (progress.booksStudied || []).length;
         // Max tier unlocks as you memorize more books: 0-9 -> Tier 1-2, 10-29 -> Tier 2, 30+ -> Tier 3
         var maxTier = studiedCount >= 30 ? 3 : (studiedCount >= 10 ? 2 : 1);
         var picked = shuffle(EXTRA.booksKeyPoints).slice(0, count);
 
         var questions = picked.map(function (target, i) {
-            // Escalate difficulty across the round up to the player's unlocked tier (plus a stretch question at the end)
             var progressRatio = i / Math.max(1, count - 1);
-            var tier = 1;
-            if (maxTier === 1) {
-                tier = progressRatio >= 0.7 ? 2 : 1;
-            } else if (maxTier === 2) {
-                tier = progressRatio < 0.35 ? 1 : (progressRatio < 0.8 ? 2 : 3);
-            } else {
-                tier = progressRatio < 0.2 ? 1 : (progressRatio < 0.55 ? 2 : 3);
+            var tier = forcedTier ? Math.min(3, forcedTier) : 1;
+            if (!forcedTier) {
+                if (maxTier === 1) {
+                    tier = progressRatio >= 0.7 ? 2 : 1;
+                } else if (maxTier === 2) {
+                    tier = progressRatio < 0.35 ? 1 : (progressRatio < 0.8 ? 2 : 3);
+                } else {
+                    tier = progressRatio < 0.2 ? 1 : (progressRatio < 0.55 ? 2 : 3);
+                }
             }
 
             // Pick harder distractors at higher tiers (same Testament for Tier 2, same Section for Tier 3)
@@ -957,6 +999,19 @@
     var quizWrongCount = 0;
     var quizHearts = 3;
     var quizHeartsPill = document.getElementById('quizHeartsPill');
+    var quizLevelKey = '';
+    var quizHintBtn = document.getElementById('quizHintBtn');
+    var quizHintBox = document.getElementById('quizHintBox');
+
+    if (quizHintBtn) {
+        quizHintBtn.addEventListener('click', function () {
+            var item = quizQueue[quizIdx];
+            if (!item || !quizHintBox) return;
+            quizHintBox.innerHTML = '&#128161; <strong>Scripture Hint:</strong> ' + linkifyScripture(item.ref || 'Check Scripture');
+            quizHintBox.hidden = false;
+            quizHintBtn.disabled = true;
+        });
+    }
 
     // =========================================================================
     // CORNER CELEBRATION / MISS OVERLAYS & CONFETTI BURST
@@ -1074,13 +1129,15 @@
         }
     }
 
-    function openQuiz(unitId, title) {
+    function openQuiz(unitId, title, levelKey) {
         clearQuizTimers();
         quizUnitId = unitId;
-        quizUnitTitle = title || 'Bible Basics';
+        quizLevelKey = levelKey || '';
+        var lvlObj = DIFFICULTY_LEVELS.filter(function (l) { return l.key === quizLevelKey; })[0] || null;
+        quizUnitTitle = (title || 'Bible Basics') + (lvlObj ? (' · ' + lvlObj.label) : '');
 
         if (unitId === 'bookpoints') {
-            quizQueue = generateBookKeyPointsQuiz(10);
+            quizQueue = generateBookKeyPointsQuiz(10, lvlObj ? lvlObj.tier : 0);
         } else if (unitId === 'lightning') {
             quizQueue = shuffle(ALL_QUESTIONS).slice(0, 40);
         } else if (unitId === 'survival') {
@@ -1097,33 +1154,44 @@
                 ? ALL_QUESTIONS
                 : ALL_QUESTIONS.filter(function (q) { return q.cat === unitId; });
             var count = unitId === 'all' ? 10 : Math.min(10, pool.length);
-            // Assign progressive difficulty tiers (1 = Foundations, 2 = Intermediate, 3 = Deep Study)
+            // Assign progressive difficulty tiers (1 = Easy, 2 = Medium, 3 = Hard, 4 = Expert)
             var tieredPool = pool.map(function (q, idx) {
                 if (q.tier) return q;
-                var autoTier = idx < Math.ceil(pool.length / 3) ? 1 : (idx < Math.ceil((pool.length * 2) / 3) ? 2 : 3);
+                var autoTier = (idx % 4) + 1;
                 return Object.assign({}, q, { tier: autoTier });
             });
-            var playerLevel = getLevelInfo(progress.xp).level;
-            var t1 = shuffle(tieredPool.filter(function (q) { return q.tier === 1; }));
-            var t2 = shuffle(tieredPool.filter(function (q) { return q.tier === 2; }));
-            var t3 = shuffle(tieredPool.filter(function (q) { return q.tier === 3; }));
-            // Higher-level players get more Tier 2/3 questions, always ordered easiest -> hardest
-            var want1 = playerLevel >= 4 ? Math.max(1, Math.floor(count * 0.2)) : (playerLevel >= 2 ? Math.floor(count * 0.3) : Math.ceil(count * 0.4));
-            var want2 = Math.ceil(count * 0.35);
-            var selected = t1.slice(0, want1).concat(t2.slice(0, want2), t3);
-            if (selected.length < count) {
-                var usedIds = {};
-                selected.forEach(function (q) { usedIds[q.id] = true; });
-                shuffle(tieredPool).forEach(function (q) {
-                    if (selected.length < count && !usedIds[q.id]) {
-                        selected.push(q);
-                        usedIds[q.id] = true;
-                    }
+            if (lvlObj) {
+                // Prioritize the selected difficulty level, then nearest tiers to fill a full round
+                var targetTier = lvlObj.tier;
+                var ordered = tieredPool.slice().sort(function (a, b) {
+                    var da = Math.abs((a.tier || 1) - targetTier);
+                    var db = Math.abs((b.tier || 1) - targetTier);
+                    if (da !== db) return da - db;
+                    return Math.random() - 0.5;
+                });
+                quizQueue = shuffle(ordered.slice(0, count));
+            } else {
+                var playerLevel = getLevelInfo(progress.xp).level;
+                var t1 = shuffle(tieredPool.filter(function (q) { return q.tier === 1; }));
+                var t2 = shuffle(tieredPool.filter(function (q) { return q.tier === 2; }));
+                var t3 = shuffle(tieredPool.filter(function (q) { return q.tier >= 3; }));
+                var want1 = playerLevel >= 4 ? Math.max(1, Math.floor(count * 0.2)) : (playerLevel >= 2 ? Math.floor(count * 0.3) : Math.ceil(count * 0.4));
+                var want2 = Math.ceil(count * 0.35);
+                var selected = t1.slice(0, want1).concat(t2.slice(0, want2), t3);
+                if (selected.length < count) {
+                    var usedIds = {};
+                    selected.forEach(function (q) { usedIds[q.id] = true; });
+                    shuffle(tieredPool).forEach(function (q) {
+                        if (selected.length < count && !usedIds[q.id]) {
+                            selected.push(q);
+                            usedIds[q.id] = true;
+                        }
+                    });
+                }
+                quizQueue = selected.slice(0, count).sort(function (a, b) {
+                    return (a.tier || 1) - (b.tier || 1);
                 });
             }
-            quizQueue = selected.slice(0, count).sort(function (a, b) {
-                return (a.tier || 1) - (b.tier || 1);
-            });
         }
 
         quizIdx = 0;
@@ -1185,11 +1253,20 @@
             quizProgressText.textContent = (quizIdx + 1) + '/' + quizQueue.length;
             quizProgressFill.style.width = Math.round((quizScore / Math.max(1, quizInitialTotal)) * 100) + '%';
         }
-        var tierLabel = item.tier === 3 ? 'Deep Study' : (item.tier === 2 ? 'Intermediate' : 'Foundations');
+        var tierLabel = item.tier >= 4 ? 'Expert' : (item.tier === 3 ? 'Hard' : (item.tier === 2 ? 'Medium' : 'Easy'));
         quizCatTag.textContent = item._isRetry
             ? (quizUnitTitle + ' · Retry Missed')
-            : (quizUnitTitle + ' · ' + tierLabel);
+            : (quizLevelKey ? quizUnitTitle : (quizUnitTitle + ' · ' + tierLabel));
         quizQuestionText.textContent = item.q.en;
+
+        if (quizHintBox) {
+            quizHintBox.hidden = true;
+            quizHintBox.innerHTML = '';
+        }
+        if (quizHintBtn) {
+            quizHintBtn.hidden = !item.ref;
+            quizHintBtn.disabled = false;
+        }
 
         quizFeedback.className = 'quiz-feedback';
         quizNextBtn.hidden = true;
@@ -1316,8 +1393,16 @@
             progress.xp += 50;
             quizRoundXp += 50;
         }
-        if (quizUnitId !== 'all' && quizUnitId !== 'bookpoints' && quizUnitId !== 'lightning' && quizUnitId !== 'daily' && progress.completedUnits.indexOf(quizUnitId) === -1) {
-            progress.completedUnits.push(quizUnitId);
+        if (quizUnitId !== 'all' && quizUnitId !== 'lightning' && quizUnitId !== 'daily' && quizUnitId !== 'survival') {
+            if (progress.completedUnits.indexOf(quizUnitId) === -1) {
+                progress.completedUnits.push(quizUnitId);
+            }
+            if (quizLevelKey) {
+                var lvlTag = quizUnitId + '_' + quizLevelKey;
+                if (progress.completedUnits.indexOf(lvlTag) === -1) {
+                    progress.completedUnits.push(lvlTag);
+                }
+            }
         }
         syncProgress();
 

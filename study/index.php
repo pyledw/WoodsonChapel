@@ -271,7 +271,11 @@ $v = urlencode(WOODSON_VERSION);
             </div>
 
             <div class="quiz-body" id="quizActiveArea">
-                <span class="pill-tag" id="quizCatTag">Bible Basics</span>
+                <div class="quiz-meta-row">
+                    <span class="pill-tag" id="quizCatTag">Bible Basics</span>
+                    <button type="button" class="quiz-hint-btn" id="quizHintBtn">&#128161; Hint</button>
+                </div>
+                <div class="quiz-hint-box" id="quizHintBox" hidden></div>
                 <h2 class="quiz-question" id="quizQuestionText"></h2>
                 <div class="quiz-options" id="quizOptions"></div>
 
@@ -381,6 +385,7 @@ $v = urlencode(WOODSON_VERSION);
     <script src="study-pillars-data.js?v=<?= $v ?>"></script>
     <script src="study-lesser-data.js?v=<?= $v ?>"></script>
     <script src="study-more-data.js?v=<?= $v ?>"></script>
+    <script src="study-expert-data.js?v=<?= $v ?>"></script>
     <script src="study.js?v=<?= $v ?>"></script>
 </body>
 </html>

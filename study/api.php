@@ -109,7 +109,7 @@ function sanitize_progress(array $raw): array {
         'perfectRounds' => max(0, min(10000, (int)($raw['perfectRounds'] ?? $base['perfectRounds']))),
         'booksSorted' => max(0, min(10000, (int)($raw['booksSorted'] ?? $base['booksSorted']))),
         'booksStudied' => sanitize_string_list($raw['booksStudied'] ?? [], 66),
-        'completedUnits' => sanitize_string_list($raw['completedUnits'] ?? [], 30),
+        'completedUnits' => sanitize_string_list($raw['completedUnits'] ?? [], 120),
         'updatedAt' => date('c'),
     ];
 }
