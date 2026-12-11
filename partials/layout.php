@@ -26,13 +26,13 @@ function woodson_render_header(string $activePage = 'home', string $pageTitle = 
 
     $navItems = [
         'home' => ['label' => w_t('Welcome', 'Inicio'), 'href' => $bp . 'index.php'],
-        'visit' => ['label' => w_t('About & Visit', 'Nosotros y Visita'), 'href' => $bp . 'visit.php'],
+        'visit' => ['label' => w_t('Visit', 'Visita'), 'href' => $bp . 'visit.php'],
         'classes' => ['label' => w_t('Classes', 'Clases'), 'href' => $bp . 'classes.php'],
-        'study' => ['label' => w_t('Bible Study', 'Estudio Bíblico'), 'href' => $bp . 'study/'],
-        'ministries' => ['label' => w_t('Ministries & Missions', 'Ministerios y Misiones'), 'href' => $bp . 'ministries.php'],
-        'community' => ['label' => w_t('Community Care', 'Ayuda Comunitaria'), 'href' => $bp . 'community.php'],
+        'study' => ['label' => w_t('Study Game', 'Juego Bíblico'), 'href' => $bp . 'study/'],
+        'ministries' => ['label' => w_t('Ministries', 'Ministerios'), 'href' => $bp . 'ministries.php'],
+        'community' => ['label' => w_t('Care', 'Ayuda'), 'href' => $bp . 'community.php'],
         'leadership' => ['label' => w_t('Leadership', 'Liderazgo'), 'href' => $bp . 'leadership.php'],
-        'events' => ['label' => w_t('Events & Watch', 'Eventos y Video'), 'href' => $bp . 'events.php'],
+        'events' => ['label' => w_t('Events', 'Eventos'), 'href' => $bp . 'events.php'],
     ];
     ?>
 <!DOCTYPE html>
@@ -224,6 +224,7 @@ function woodson_render_footer(string $basePath = '', string $extraScriptsHtml =
                         <li><a href="<?= $bp ?>community.php#counseling"><?= w_t('Free Ministerial Counseling', 'Consejería Ministerial Gratuita') ?></a></li>
                         <li><a href="<?= htmlspecialchars($WOODSON_SITE['breeze_support_groups']) ?>" target="_blank" rel="noopener"><?= w_t('Monthly Support Groups', 'Grupos de Apoyo Mensuales') ?></a></li>
                         <li><a href="<?= $bp ?>events.php"><?= w_t('Events & Weekly Rhythms', 'Eventos y Reuniones') ?></a></li>
+                        <li><a href="<?= $bp ?>study/"><?= w_t('Bible Basics Study Game', 'Juego de Estudio Bíblico') ?></a></li>
                         <li><a href="<?= htmlspecialchars($WOODSON_SITE['youtube_url']) ?>" target="_blank" rel="noopener"><?= w_t('YouTube & Livestream', 'YouTube y Transmisión en Vivo') ?></a></li>
                         <li><a href="<?= htmlspecialchars($WOODSON_SITE['give_url']) ?>" target="_blank" rel="noopener"><?= w_t('Give Online (PayPal)', 'Ofrendar en Línea (PayPal)') ?></a></li>
                     </ul>
