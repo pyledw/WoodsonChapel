@@ -831,8 +831,8 @@
             var choices = shuffle([target].concat(distractors));
             var answerIdx = choices.indexOf(target);
 
-            var promptText = 'Which book of the Bible focuses on: "' + target.theme + '"?';
-            if (tier === 1 && i % 2 === 0) {
+            // Tier 1: Simple Old Testament vs. New Testament
+            if (tier === 1) {
                 return {
                     id: 'bkp_otnt_' + i,
                     cat: 'bookpoints',
@@ -844,24 +844,62 @@
                     explain: { en: target.book + ' is in the ' + (target.t === 'OT' ? 'Old Testament' : 'New Testament') + ' (' + target.sec + '): ' + target.theme }
                 };
             }
-            if (tier === 2 && target.keyPoints && target.keyPoints.length > 0) {
-                promptText = 'Which ' + (target.t === 'OT' ? 'Old Testament' : 'New Testament') + ' book includes this detail: "' + target.keyPoints[0] + '"?';
-            } else if (tier === 3 && target.keyPoints && target.keyPoints.length > 1) {
-                var deepPt = target.keyPoints[target.keyPoints.length - 1];
-                promptText = 'Deep Detail (' + target.sec + '): Which book records "' + deepPt + '"?';
-            } else if (tier === 3 && target.author) {
-                promptText = 'Which ' + target.sec + ' book (key verse: ' + target.keyVerse + ') is attributed to ' + target.author + '?';
+
+            // Tier 2: Topical — What is in the book? (alternates between "What is [Book] about?" and "Which book covers [Topic]?")
+            if (tier === 2) {
+                if (i % 2 === 0) {
+                    return {
+                        id: 'bkp_topic_' + i,
+                        cat: 'bookpoints',
+                        tier: 2,
+                        q: { en: 'What is the main topic or focus of the book of ' + target.book + '?' },
+                        options: { en: choices.map(function (c) { return c.theme; }) },
+                        answer: answerIdx,
+                        ref: target.book + ' (' + target.keyVerse + ')',
+                        explain: { en: target.book + ' (' + target.sec + '): ' + target.keyPoints[0] }
+                    };
+                }
+                return {
+                    id: 'bkp_which_topic_' + i,
+                    cat: 'bookpoints',
+                    tier: 2,
+                    q: { en: 'Which ' + (target.t === 'OT' ? 'Old Testament' : 'New Testament') + ' book focuses on: "' + target.theme + '"?' },
+                    options: { en: choices.map(function (c) { return c.book; }) },
+                    answer: answerIdx,
+                    ref: target.book + ' (' + target.keyVerse + ')',
+                    explain: { en: target.book + ' (' + target.sec + '): ' + target.keyPoints[0] }
+                };
             }
 
+            // Tier 3: Deep Topical Details — Specific events/teachings inside the book
+            var deepPt = (target.keyPoints && target.keyPoints.length > 0)
+                ? target.keyPoints[target.keyPoints.length - 1]
+                : target.theme;
+            if (i % 2 === 0 && target.keyPoints && target.keyPoints.length > 0) {
+                return {
+                    id: 'bkp_detail_in_' + i,
+                    cat: 'bookpoints',
+                    tier: 3,
+                    q: { en: 'Which of these specific topics or events is found in the book of ' + target.book + '?' },
+                    options: {
+                        en: choices.map(function (c) {
+                            return (c.keyPoints && c.keyPoints.length > 0) ? c.keyPoints[0] : c.theme;
+                        })
+                    },
+                    answer: answerIdx,
+                    ref: target.book + ' (' + target.keyVerse + ')',
+                    explain: { en: target.book + ' (' + target.sec + ' · ' + target.author + '): ' + target.keyPoints[0] }
+                };
+            }
             return {
-                id: 'bkp_' + i,
+                id: 'bkp_detail_which_' + i,
                 cat: 'bookpoints',
-                tier: tier,
-                q: { en: promptText },
+                tier: 3,
+                q: { en: 'Deep Study (' + target.sec + '): Which book records "' + deepPt + '"?' },
                 options: { en: choices.map(function (c) { return c.book; }) },
                 answer: answerIdx,
                 ref: target.book + ' (' + target.keyVerse + ')',
-                explain: { en: target.book + ' (' + target.sec + ' · ' + target.author + '): ' + target.keyPoints[0] }
+                explain: { en: target.book + ' (' + target.sec + ' · ' + target.author + '): ' + deepPt }
             };
         });
 
