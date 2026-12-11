@@ -2248,3 +2248,20 @@ html, body {
     background: linear-gradient(135deg, #9f1239, #e11d48);
     color: #fff;
 }
+
+
+/* 66 Books Reference Drawer inside Play */
+.books-guide-drawer {
+    margin-top: 1.5rem;
+    padding: 1.15rem;
+    background: var(--surface);
+    border: 1.5px solid var(--rule);
+    border-radius: var(--radius-lg);
+}
+
+.books-guide-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}

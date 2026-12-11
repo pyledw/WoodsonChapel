@@ -88,8 +88,8 @@ $v = urlencode(WOODSON_VERSION);
                         <button type="button" class="btn-cta btn-cta-secondary" id="startBookPointsQuizBtn">
                             &#128214; Book Blitz
                         </button>
-                        <button type="button" class="btn-cta btn-cta-secondary" id="jumpToBooksBtn">
-                            &#128218; 66 Books Sorter
+                        <button type="button" class="btn-cta btn-cta-secondary" id="openBooksGuideBtn">
+                            &#128218; 66 Books Guide
                         </button>
                     </div>
                 </div>
@@ -97,15 +97,16 @@ $v = urlencode(WOODSON_VERSION);
                 <div class="section-label">Game Categories</div>
                 <div class="unit-list" id="unitList"></div>
 
-                <div class="section-label" id="booksArenaSection" style="margin-top:1.75rem;">66 Books Arena</div>
-                <div class="subtab-bar" role="tablist">
-                    <button type="button" class="subtab-btn is-active" data-book-sub="sorter">OT / NT Sorter Game</button>
-                    <button type="button" class="subtab-btn" data-book-sub="keypoints">66 Books Mastery</button>
-                </div>
-
-                <!-- Sub-panel A: 66 Books Key Points Explorer -->
-                <div class="subpanel" data-book-panel="keypoints">
-                    <div class="explorer-toolbar">
+                <!-- Collapsible 66 Books Reference inside Play -->
+                <div class="books-guide-drawer" id="booksGuideDrawer" hidden>
+                    <div class="books-guide-head">
+                        <div>
+                            <span class="banner-eyebrow" style="margin-bottom:0.15rem;">66 Books Reference</span>
+                            <h2 class="section-hero-title" style="margin:0;">Browse All 66 Books</h2>
+                        </div>
+                        <button type="button" class="quiz-close-btn" id="closeBooksGuideBtn" aria-label="Close 66 Books Guide">&times;</button>
+                    </div>
+                    <div class="explorer-toolbar" style="margin-top:0.75rem;">
                         <input type="search" id="bookSearchInput" class="search-input" placeholder="Search all 66 books (e.g. Ruth, Romans, Jonah)...">
                         <div class="filter-pills" id="bookFilterPills">
                             <button type="button" class="filter-pill is-active" data-filter="all">All (66)</button>
@@ -115,41 +116,6 @@ $v = urlencode(WOODSON_VERSION);
                         </div>
                     </div>
                     <div class="books-accordion" id="booksKeyPointsList"></div>
-                </div>
-
-                <!-- Sub-panel B: Old or New Testament Sorter -->
-                <div class="subpanel is-active" data-book-panel="sorter">
-                    <div class="game-card">
-                        <div class="game-card-top">
-                            <span class="pill-tag" id="sorterProgressText">Book 1 of 12</span>
-                            <span class="pill-tag pill-tag-accent">+10 XP each</span>
-                        </div>
-                        <div class="mini-progress-track">
-                            <div class="mini-progress-fill" id="sorterProgressFill"></div>
-                        </div>
-
-                        <div class="sorter-stage">
-                            <span class="sorter-prompt">Old or New Testament?</span>
-                            <h2 class="sorter-book-name" id="sorterBookName">Genesis</h2>
-                            <p class="sorter-feedback" id="sorterBookSub" aria-live="polite"></p>
-                        </div>
-
-                        <div class="sorter-actions">
-                            <button type="button" class="big-choice-btn choice-ot" id="sorterBtnOT">
-                                <span class="choice-title">Old Testament</span>
-                                <span class="choice-sub">39 Books · Gen – Mal</span>
-                            </button>
-                            <button type="button" class="big-choice-btn choice-nt" id="sorterBtnNT">
-                                <span class="choice-title">New Testament</span>
-                                <span class="choice-sub">27 Books · Matt – Rev</span>
-                            </button>
-                        </div>
-
-                        <div class="game-footer-actions">
-                            <button type="button" class="btn-cta btn-cta-primary" id="sorterNextBtn" hidden>Next Book &rarr;</button>
-                            <button type="button" class="btn-cta btn-cta-primary" id="sorterRestartBtn" hidden>Play Another Round</button>
-                        </div>
-                    </div>
                 </div>
             </section>
 

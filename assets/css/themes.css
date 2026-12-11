@@ -831,3 +831,130 @@ body[data-theme="vespers"] .lang-btn.is-active {
     background: #d8a35d;
     color: #121a24;
 }
+
+
+/* ==========================================================================
+   DISTINCT FULL-PAGE LAYOUTS PER THEME (BEYOND COLOR PALETTES)
+   ========================================================================== */
+
+/* 1. SANCTUARY — Centered Editorial Flow (2-col spacious cards, centered headers) */
+body[data-theme="sanctuary"] .section-head,
+body[data-theme="sanctuary"] .section-header {
+    text-align: center;
+    margin-left: auto;
+    margin-right: auto;
+    max-width: 720px;
+}
+
+@media (min-width: 860px) {
+    body[data-theme="sanctuary"] .grid-3,
+    body[data-theme="sanctuary"] .cards-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.75rem;
+    }
+}
+
+body[data-theme="sanctuary"] .card {
+    text-align: center;
+    padding: 2rem 1.75rem;
+    border-top: 3px solid var(--clay);
+}
+
+/* 2. JOURNAL — Newspaper Broadsheet (sharp corners, double-rule headers, ruled columns) */
+body[data-theme="journal"] .section-head,
+body[data-theme="journal"] .section-header {
+    border-bottom: 3px double var(--rule-strong);
+    padding-bottom: 0.85rem;
+    margin-bottom: 1.75rem;
+}
+
+body[data-theme="journal"] .card,
+body[data-theme="journal"] .leader-card,
+body[data-theme="journal"] .care-item {
+    border-radius: 0;
+    box-shadow: none;
+    border: 1px solid var(--rule-strong);
+    background: var(--surface);
+}
+
+@media (min-width: 900px) {
+    body[data-theme="journal"] .grid-3,
+    body[data-theme="journal"] .cards-grid {
+        gap: 0;
+        border-top: 1px solid var(--rule-strong);
+        border-left: 1px solid var(--rule-strong);
+    }
+    body[data-theme="journal"] .grid-3 > *,
+    body[data-theme="journal"] .cards-grid > * {
+        border-top: none;
+        border-left: none;
+        border-right: 1px solid var(--rule-strong);
+        border-bottom: 1px solid var(--rule-strong);
+    }
+}
+
+/* 3. MODERN CIVIC — Architectural Bento Grid (featured 2-col lead card + pill CTAs) */
+body[data-theme="modern-civic"] .btn {
+    border-radius: 999px;
+}
+
+body[data-theme="modern-civic"] .card {
+    border-radius: 16px;
+    border: none;
+    border-top: 4px solid var(--slate);
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.07);
+}
+
+@media (min-width: 900px) {
+    body[data-theme="modern-civic"] .grid-3 > :first-child,
+    body[data-theme="modern-civic"] .cards-grid > :first-child {
+        grid-column: span 2;
+        background: var(--slate-tint);
+    }
+}
+
+/* 4. HEARTH — Reversed Fellowship Split (photo left, wide stacked horizontal cards) */
+@media (min-width: 860px) {
+    body[data-theme="hearth"] .hero-grid {
+        grid-template-columns: 1.05fr 1fr;
+    }
+    body[data-theme="hearth"] .hero-visual {
+        order: -1;
+    }
+    body[data-theme="hearth"] .grid-3,
+    body[data-theme="hearth"] .cards-grid {
+        grid-template-columns: 1fr;
+        max-width: 920px;
+        margin-left: auto;
+        margin-right: auto;
+        gap: 1.15rem;
+    }
+}
+
+body[data-theme="hearth"] .card {
+    border-radius: 22px;
+    border-left: 6px solid var(--clay);
+    padding: 1.65rem 1.85rem;
+}
+
+/* 5. VESPERS — Dramatic Dark Studio (full dark canvas, 2-col wide gold-trimmed cards) */
+body[data-theme="vespers"] {
+    background-color: var(--paper);
+    color: var(--ink);
+}
+
+body[data-theme="vespers"] .card,
+body[data-theme="vespers"] .care-item,
+body[data-theme="vespers"] .leader-card {
+    background: var(--surface);
+    border: 1px solid rgba(216, 163, 93, 0.28);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+}
+
+@media (min-width: 860px) {
+    body[data-theme="vespers"] .grid-3,
+    body[data-theme="vespers"] .cards-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1.5rem;
+    }
+}

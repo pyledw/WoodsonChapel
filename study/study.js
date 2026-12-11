@@ -22,6 +22,7 @@
 
     var UNIT_META = [
         { id: 'pillars', icon: '&#127963;', title: 'Pillars of the Faith', desc: 'Plan of Salvation, Scripture authority, one church & Christ as Head' },
+        { id: 'bookpoints', icon: '&#128218;', title: '66 Books of the Bible', desc: 'OT/NT identification, sections, themes & deep book details' },
         { id: 'lesser', icon: '&#128269;', title: 'Lesser Known Facts', desc: 'Rarely studied passages — Moses on the road to Egypt, Ehud, Eutychus & more' },
         { id: 'women', icon: '&#127801;', title: 'Women of the Bible', desc: 'Ruth, Esther, Deborah, Abigail, Lydia, Priscilla & Phoebe' },
         { id: 'wisdom', icon: '&#128214;', title: 'Psalms & Wisdom', desc: 'Proverbs, Job, Ecclesiastes, Psalm 23, Psalm 51 & Psalm 119' },
@@ -831,6 +832,18 @@
             var answerIdx = choices.indexOf(target);
 
             var promptText = 'Which book of the Bible focuses on: "' + target.theme + '"?';
+            if (tier === 1 && i % 2 === 0) {
+                return {
+                    id: 'bkp_otnt_' + i,
+                    cat: 'bookpoints',
+                    tier: 1,
+                    q: { en: 'Which Testament is the book of ' + target.book + ' in?' },
+                    options: { en: ['Old Testament', 'New Testament'] },
+                    answer: target.t === 'OT' ? 0 : 1,
+                    ref: target.book + ' (' + target.keyVerse + ')',
+                    explain: { en: target.book + ' is in the ' + (target.t === 'OT' ? 'Old Testament' : 'New Testament') + ' (' + target.sec + '): ' + target.theme }
+                };
+            }
             if (tier === 2 && target.keyPoints && target.keyPoints.length > 0) {
                 promptText = 'Which ' + (target.t === 'OT' ? 'Old Testament' : 'New Testament') + ' book includes this detail: "' + target.keyPoints[0] + '"?';
             } else if (tier === 3 && target.keyPoints && target.keyPoints.length > 1) {
@@ -1316,11 +1329,21 @@
             openQuiz('survival', 'Survival Mode');
         });
     }
-    var jumpBooksBtn = document.getElementById('jumpToBooksBtn');
-    if (jumpBooksBtn) {
-        jumpBooksBtn.addEventListener('click', function () {
-            var el = document.getElementById('booksArenaSection');
-            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    var openBooksGuideBtn = document.getElementById('openBooksGuideBtn');
+    var closeBooksGuideBtn = document.getElementById('closeBooksGuideBtn');
+    var booksGuideDrawer = document.getElementById('booksGuideDrawer');
+    if (openBooksGuideBtn && booksGuideDrawer) {
+        openBooksGuideBtn.addEventListener('click', function () {
+            booksGuideDrawer.hidden = !booksGuideDrawer.hidden;
+            if (!booksGuideDrawer.hidden) {
+                renderBooksKeyPoints();
+                booksGuideDrawer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        });
+    }
+    if (closeBooksGuideBtn && booksGuideDrawer) {
+        closeBooksGuideBtn.addEventListener('click', function () {
+            booksGuideDrawer.hidden = true;
         });
     }
 
@@ -1343,6 +1366,7 @@
     var sorterRestartBtn = document.getElementById('sorterRestartBtn');
 
     function startSorterRound() {
+        if (!sorterBookName) return;
         sorterQueue = shuffle(DATA.books66).slice(0, SORTER_ROUND);
         sorterIdx = 0;
         sorterScore = 0;
