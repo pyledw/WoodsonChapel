@@ -266,6 +266,31 @@ if ($action === 'me') {
     ]);
 }
 
+// --- POST ?action=update_profile ---
+if ($action === 'update_profile') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
+    }
+    $pdo = get_db($dbFile);
+    $row = current_user_row($pdo);
+    if (!$row) {
+        respond(['ok' => false, 'error' => 'Sign in to update your profile.'], 401);
+    }
+    $displayName = trim((string)($input['display_name'] ?? ''));
+    $displayName = trim(preg_replace('/\s+/', ' ', $displayName));
+    if (strlen($displayName) < 1 || strlen($displayName) > 40) {
+        respond(['ok' => false, 'error' => 'Display name must be between 1 and 40 characters.'], 400);
+    }
+    $now = date('c');
+    $stmt = $pdo->prepare('UPDATE users SET display_name = ?, updated_at = ? WHERE id = ?');
+    $stmt->execute([$displayName, $now, (int)$row['id']]);
+    $row['display_name'] = $displayName;
+    respond([
+        'ok' => true,
+        'user' => format_user_payload($row),
+    ]);
+}
+
 // --- POST ?action=save ---
 if ($action === 'save') {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {

@@ -8,13 +8,15 @@
     var DATA = window.WOODSON_STUDY_DATA;
     var EXTRA = window.WOODSON_STUDY_EXTRA;
     var PILLARS = window.WOODSON_STUDY_PILLARS || { questions: [] };
+    var LESSER = window.WOODSON_STUDY_LESSER || { questions: [] };
     if (!DATA || !EXTRA) return;
 
     var STORAGE_PROG = 'woodson_study_guest_progress_v3';
-    var ALL_QUESTIONS = DATA.questions.concat(EXTRA.characterQuestions || [], PILLARS.questions || []);
+    var ALL_QUESTIONS = DATA.questions.concat(EXTRA.characterQuestions || [], PILLARS.questions || [], LESSER.questions || []);
 
     var UNIT_META = [
         { id: 'pillars', icon: '&#127963;', title: 'Pillars of the Faith', desc: 'Plan of Salvation, Scripture authority, one church & Christ as Head' },
+        { id: 'lesser', icon: '&#128269;', title: 'Lesser Known Facts', desc: 'Rarely studied passages — Moses on the road to Egypt, Ehud, Eutychus & more' },
         { id: 'worship', icon: '&#127926;', title: 'Worship & Church Life', desc: 'Five acts of worship, Lord’s Supper, singing, elders & deacons' },
         { id: 'miracles', icon: '&#10024;', title: 'Miracles & Parables', desc: 'Water to wine, Good Samaritan, Prodigal Son & Mount Carmel' },
         { id: 'prophets', icon: '&#128081;', title: 'Prophets & Kings', desc: 'Saul, Solomon, Elijah, Isaiah, Daniel, Jeremiah & Jonah' },
@@ -463,6 +465,12 @@
         var profSignInBtn = document.getElementById('profileSignInBtn');
         if (profSignInBtn) profSignInBtn.hidden = !!authUser;
         document.getElementById('profileSignOutBtn').hidden = !authUser;
+        var nameForm = document.getElementById('profileDisplayNameForm');
+        var nameInput = document.getElementById('profileDisplayNameInput');
+        if (nameForm) nameForm.hidden = !authUser;
+        if (nameInput && authUser && document.activeElement !== nameInput) {
+            nameInput.value = authUser.name || '';
+        }
 
         document.getElementById('statXp').textContent = String(progress.xp);
         document.getElementById('statAccuracy').textContent = acc + '%';
@@ -534,6 +542,52 @@
     var profileSignInBtn = document.getElementById('profileSignInBtn');
     if (profileSignInBtn) profileSignInBtn.addEventListener('click', openLoginModal);
     document.getElementById('profileSignOutBtn').addEventListener('click', signOutUser);
+    var profileNameForm = document.getElementById('profileDisplayNameForm');
+    if (profileNameForm) {
+        profileNameForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            if (!authUser) return;
+            var inputEl = document.getElementById('profileDisplayNameInput');
+            var statusEl = document.getElementById('profileNameStatus');
+            var saveBtn = document.getElementById('profileSaveNameBtn');
+            var newName = (inputEl ? inputEl.value : '').trim();
+            if (!newName) return;
+            if (saveBtn) saveBtn.disabled = true;
+            if (statusEl) statusEl.hidden = true;
+            fetch('api.php?action=update_profile', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ display_name: newName })
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (saveBtn) saveBtn.disabled = false;
+                if (res && res.ok && res.user) {
+                    authUser = res.user;
+                    updateUI();
+                    loadLeaderboard();
+                    if (statusEl) {
+                        statusEl.textContent = 'Display name updated!';
+                        statusEl.className = 'profile-name-status is-ok';
+                        statusEl.hidden = false;
+                    }
+                } else if (statusEl) {
+                    statusEl.textContent = (res && res.error) ? res.error : 'Could not update display name.';
+                    statusEl.className = 'profile-name-status is-err';
+                    statusEl.hidden = false;
+                }
+            })
+            .catch(function () {
+                if (saveBtn) saveBtn.disabled = false;
+                if (statusEl) {
+                    statusEl.textContent = 'Connection error. Please try again.';
+                    statusEl.className = 'profile-name-status is-err';
+                    statusEl.hidden = false;
+                }
+            });
+        });
+    }
     document.getElementById('loginGuestBtn').addEventListener('click', closeLoginModal);
     document.getElementById('refreshLeaderboardBtn').addEventListener('click', loadLeaderboard);
 
@@ -729,24 +783,68 @@
     }
 
     // =========================================================================
-    // DYNAMIC BOOK KEY POINTS QUIZ GENERATOR
+    // DYNAMIC BOOK KEY POINTS QUIZ GENERATOR (PROGRESSIVE MASTERY TIERS)
     // =========================================================================
     function generateBookKeyPointsQuiz(count) {
+        var studiedCount = (progress.booksStudied || []).length;
+        // Max tier unlocks as you memorize more books: 0-9 -> Tier 1-2, 10-29 -> Tier 2, 30+ -> Tier 3
+        var maxTier = studiedCount >= 30 ? 3 : (studiedCount >= 10 ? 2 : 1);
         var picked = shuffle(EXTRA.booksKeyPoints).slice(0, count);
-        return picked.map(function (target, i) {
-            var distractors = shuffle(EXTRA.booksKeyPoints.filter(function (b) { return b.book !== target.book; })).slice(0, 3);
+
+        var questions = picked.map(function (target, i) {
+            // Escalate difficulty across the round up to the player's unlocked tier (plus a stretch question at the end)
+            var progressRatio = i / Math.max(1, count - 1);
+            var tier = 1;
+            if (maxTier === 1) {
+                tier = progressRatio >= 0.7 ? 2 : 1;
+            } else if (maxTier === 2) {
+                tier = progressRatio < 0.35 ? 1 : (progressRatio < 0.8 ? 2 : 3);
+            } else {
+                tier = progressRatio < 0.2 ? 1 : (progressRatio < 0.55 ? 2 : 3);
+            }
+
+            // Pick harder distractors at higher tiers (same Testament for Tier 2, same Section for Tier 3)
+            var distractorPool = EXTRA.booksKeyPoints.filter(function (b) { return b.book !== target.book; });
+            if (tier === 3) {
+                var sameSec = distractorPool.filter(function (b) { return b.sec === target.sec; });
+                if (sameSec.length >= 3) distractorPool = sameSec;
+                else {
+                    var sameT3 = distractorPool.filter(function (b) { return b.t === target.t; });
+                    if (sameT3.length >= 3) distractorPool = sameT3;
+                }
+            } else if (tier === 2) {
+                var sameT = distractorPool.filter(function (b) { return b.t === target.t; });
+                if (sameT.length >= 3) distractorPool = sameT;
+            }
+
+            var distractors = shuffle(distractorPool).slice(0, 3);
             var choices = shuffle([target].concat(distractors));
             var answerIdx = choices.indexOf(target);
+
+            var promptText = 'Which book of the Bible focuses on: "' + target.theme + '"?';
+            if (tier === 2 && target.keyPoints && target.keyPoints.length > 0) {
+                promptText = 'Which ' + (target.t === 'OT' ? 'Old Testament' : 'New Testament') + ' book includes this detail: "' + target.keyPoints[0] + '"?';
+            } else if (tier === 3 && target.keyPoints && target.keyPoints.length > 1) {
+                var deepPt = target.keyPoints[target.keyPoints.length - 1];
+                promptText = 'Deep Detail (' + target.sec + '): Which book records "' + deepPt + '"?';
+            } else if (tier === 3 && target.author) {
+                promptText = 'Which ' + target.sec + ' book (key verse: ' + target.keyVerse + ') is attributed to ' + target.author + '?';
+            }
+
             return {
                 id: 'bkp_' + i,
                 cat: 'bookpoints',
-                q: { en: 'Which book of the Bible focuses on: "' + target.theme + '"' },
+                tier: tier,
+                q: { en: promptText },
                 options: { en: choices.map(function (c) { return c.book; }) },
                 answer: answerIdx,
                 ref: target.book + ' (' + target.keyVerse + ')',
-                explain: { en: target.book + ' (' + target.sec + '): ' + target.keyPoints[0] }
+                explain: { en: target.book + ' (' + target.sec + ' · ' + target.author + '): ' + target.keyPoints[0] }
             };
         });
+
+        questions.sort(function (a, b) { return (a.tier || 1) - (b.tier || 1); });
+        return questions;
     }
 
     // =========================================================================
@@ -840,7 +938,33 @@
                 ? ALL_QUESTIONS
                 : ALL_QUESTIONS.filter(function (q) { return q.cat === unitId; });
             var count = unitId === 'all' ? 10 : Math.min(10, pool.length);
-            quizQueue = shuffle(pool).slice(0, count);
+            // Assign progressive difficulty tiers (1 = Foundations, 2 = Intermediate, 3 = Deep Study)
+            var tieredPool = pool.map(function (q, idx) {
+                if (q.tier) return q;
+                var autoTier = idx < Math.ceil(pool.length / 3) ? 1 : (idx < Math.ceil((pool.length * 2) / 3) ? 2 : 3);
+                return Object.assign({}, q, { tier: autoTier });
+            });
+            var playerLevel = getLevelInfo(progress.xp).level;
+            var t1 = shuffle(tieredPool.filter(function (q) { return q.tier === 1; }));
+            var t2 = shuffle(tieredPool.filter(function (q) { return q.tier === 2; }));
+            var t3 = shuffle(tieredPool.filter(function (q) { return q.tier === 3; }));
+            // Higher-level players get more Tier 2/3 questions, always ordered easiest -> hardest
+            var want1 = playerLevel >= 4 ? Math.max(1, Math.floor(count * 0.2)) : (playerLevel >= 2 ? Math.floor(count * 0.3) : Math.ceil(count * 0.4));
+            var want2 = Math.ceil(count * 0.35);
+            var selected = t1.slice(0, want1).concat(t2.slice(0, want2), t3);
+            if (selected.length < count) {
+                var usedIds = {};
+                selected.forEach(function (q) { usedIds[q.id] = true; });
+                shuffle(tieredPool).forEach(function (q) {
+                    if (selected.length < count && !usedIds[q.id]) {
+                        selected.push(q);
+                        usedIds[q.id] = true;
+                    }
+                });
+            }
+            quizQueue = selected.slice(0, count).sort(function (a, b) {
+                return (a.tier || 1) - (b.tier || 1);
+            });
         }
 
         quizIdx = 0;
@@ -896,7 +1020,10 @@
             quizProgressText.textContent = (quizIdx + 1) + '/' + quizQueue.length;
             quizProgressFill.style.width = Math.round((quizScore / Math.max(1, quizInitialTotal)) * 100) + '%';
         }
-        quizCatTag.textContent = item._isRetry ? (quizUnitTitle + ' · Retry Missed') : quizUnitTitle;
+        var tierLabel = item.tier === 3 ? 'Deep Study' : (item.tier === 2 ? 'Intermediate' : 'Foundations');
+        quizCatTag.textContent = item._isRetry
+            ? (quizUnitTitle + ' · Retry Missed')
+            : (quizUnitTitle + ' · ' + tierLabel);
         quizQuestionText.textContent = item.q.en;
 
         quizFeedback.className = 'quiz-feedback';

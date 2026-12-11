@@ -206,6 +206,14 @@ $v = urlencode(WOODSON_VERSION);
                         <button type="button" class="btn-cta btn-cta-primary" id="profileSignInBtn">
                             <span>Sign In / Register</span>
                         </button>
+                        <form id="profileDisplayNameForm" class="profile-name-form" hidden>
+                            <label for="profileDisplayNameInput" class="profile-name-label">Display Name (shown on leaderboard)</label>
+                            <div class="profile-name-row">
+                                <input type="text" id="profileDisplayNameInput" maxlength="40" required placeholder="Your display name">
+                                <button type="submit" class="btn-cta btn-cta-primary" id="profileSaveNameBtn">Save</button>
+                            </div>
+                            <p class="profile-name-status" id="profileNameStatus" hidden></p>
+                        </form>
                         <button type="button" class="btn-cta btn-cta-secondary" id="profileSignOutBtn" hidden>
                             Sign Out
                         </button>
@@ -400,6 +408,7 @@ $v = urlencode(WOODSON_VERSION);
     <script src="study-data.js?v=<?= $v ?>"></script>
     <script src="study-extra-data.js?v=<?= $v ?>"></script>
     <script src="study-pillars-data.js?v=<?= $v ?>"></script>
+    <script src="study-lesser-data.js?v=<?= $v ?>"></script>
     <script src="study.js?v=<?= $v ?>"></script>
 </body>
 </html>
