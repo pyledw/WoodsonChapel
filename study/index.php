@@ -69,7 +69,7 @@ $v = urlencode(WOODSON_VERSION);
                         </div>
                         <div class="xp-bar-meta">
                             <span id="bannerXpText">0 / 100 XP to Level 2</span>
-                            <span id="bannerUnitsText">0 / 10 Categories</span>
+                            <span id="bannerUnitsText">0 / 14 Categories · 319 Questions</span>
                         </div>
                     </div>
                     <div class="banner-cta-grid">

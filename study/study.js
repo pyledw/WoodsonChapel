@@ -463,7 +463,10 @@
         document.getElementById('bannerLevelNum').textContent = String(lv.level);
         document.getElementById('bannerXpFill').style.width = lv.intoLevel + '%';
         document.getElementById('bannerXpText').textContent = lv.intoLevel + ' / 100 XP to Level ' + (lv.level + 1);
-        document.getElementById('bannerUnitsText').textContent = progress.completedUnits.length + ' / ' + UNIT_META.length + ' Categories';
+        var totalDynamicBookQs = (EXTRA.booksKeyPoints ? EXTRA.booksKeyPoints.length * 3 : 0);
+        var totalAvailableQs = ALL_QUESTIONS.length + totalDynamicBookQs;
+        document.getElementById('bannerUnitsText').textContent =
+            progress.completedUnits.length + ' / ' + UNIT_META.length + ' Categories · ' + totalAvailableQs + ' Questions';
 
         // Profile
         setAvatarEl(document.getElementById('profileAvatar'), authUser);
