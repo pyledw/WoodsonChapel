@@ -9,14 +9,23 @@
     var EXTRA = window.WOODSON_STUDY_EXTRA;
     var PILLARS = window.WOODSON_STUDY_PILLARS || { questions: [] };
     var LESSER = window.WOODSON_STUDY_LESSER || { questions: [] };
+    var MORE = window.WOODSON_STUDY_MORE || { questions: [] };
     if (!DATA || !EXTRA) return;
 
     var STORAGE_PROG = 'woodson_study_guest_progress_v3';
-    var ALL_QUESTIONS = DATA.questions.concat(EXTRA.characterQuestions || [], PILLARS.questions || [], LESSER.questions || []);
+    var ALL_QUESTIONS = DATA.questions.concat(
+        EXTRA.characterQuestions || [],
+        PILLARS.questions || [],
+        LESSER.questions || [],
+        MORE.questions || []
+    );
 
     var UNIT_META = [
         { id: 'pillars', icon: '&#127963;', title: 'Pillars of the Faith', desc: 'Plan of Salvation, Scripture authority, one church & Christ as Head' },
         { id: 'lesser', icon: '&#128269;', title: 'Lesser Known Facts', desc: 'Rarely studied passages — Moses on the road to Egypt, Ehud, Eutychus & more' },
+        { id: 'women', icon: '&#127801;', title: 'Women of the Bible', desc: 'Ruth, Esther, Deborah, Abigail, Lydia, Priscilla & Phoebe' },
+        { id: 'wisdom', icon: '&#128214;', title: 'Psalms & Wisdom', desc: 'Proverbs, Job, Ecclesiastes, Psalm 23, Psalm 51 & Psalm 119' },
+        { id: 'geography', icon: '&#129517;', title: 'Geography & Journeys', desc: 'Jordan River, Damascus Road, Capernaum, Malta, Antioch & Mount Nebo' },
         { id: 'worship', icon: '&#127926;', title: 'Worship & Church Life', desc: 'Five acts of worship, Lord’s Supper, singing, elders & deacons' },
         { id: 'miracles', icon: '&#10024;', title: 'Miracles & Parables', desc: 'Water to wine, Good Samaritan, Prodigal Son & Mount Carmel' },
         { id: 'prophets', icon: '&#128081;', title: 'Prophets & Kings', desc: 'Saul, Solomon, Elijah, Isaiah, Daniel, Jeremiah & Jonah' },
@@ -875,6 +884,78 @@
     var quizRoundXp = 0;
     var quizInitialTotal = 0;
     var quizWrongCount = 0;
+    var quizHearts = 3;
+    var quizHeartsPill = document.getElementById('quizHeartsPill');
+
+    // =========================================================================
+    // CORNER CELEBRATION / MISS OVERLAYS & CONFETTI BURST
+    // =========================================================================
+    var fxLayer = document.getElementById('fxLayer');
+    var cornerToast = document.getElementById('cornerToast');
+    var cornerToastTimer = null;
+
+    function triggerAnswerFx(isCorrect, combo) {
+        if (cornerToast) {
+            clearTimeout(cornerToastTimer);
+            var winMsgs = ['🎉 Nailed It!', '⭐ Spot On!', '🙌 Well Done!', '✨ Great Job!'];
+            var fireMsgs = ['🔥 On Fire! ' + combo + 'x', '⚡ Unstoppable! ' + combo + 'x', '🏆 Crushing It!'];
+            var missMsgs = ['😔 Not quite!', '💔 Ouch! -10 XP', '📖 Keep going!'];
+            var text = isCorrect
+                ? (combo >= 3 ? fireMsgs[Math.floor(Math.random() * fireMsgs.length)] : winMsgs[Math.floor(Math.random() * winMsgs.length)])
+                : missMsgs[Math.floor(Math.random() * missMsgs.length)];
+            cornerToast.textContent = text;
+            cornerToast.className = 'corner-toast ' + (isCorrect ? 'is-win' : 'is-miss');
+            cornerToast.hidden = false;
+            void cornerToast.offsetWidth;
+            cornerToast.classList.add('is-show');
+            cornerToastTimer = setTimeout(function () {
+                cornerToast.classList.remove('is-show');
+                setTimeout(function () { cornerToast.hidden = true; }, 260);
+            }, 1350);
+        }
+
+        if (!fxLayer) return;
+        var count = isCorrect ? 26 : 10;
+        var winColors = ['#2e7d5b', '#d97706', '#2563eb', '#b45309', '#10b981', '#f59e0b'];
+        var missIcons = ['😔', '💧', '✖'];
+
+        for (var i = 0; i < count; i++) {
+            var p = document.createElement('span');
+            p.className = isCorrect ? 'fx-confetti' : 'fx-miss-drop';
+            var fromRight = (i % 2 === 0);
+            p.style.left = fromRight ? (88 + Math.random() * 10) + 'vw' : (2 + Math.random() * 10) + 'vw';
+            p.style.bottom = '0px';
+            var dx = (fromRight ? -1 : 1) * (40 + Math.random() * 240);
+            var dy = -(140 + Math.random() * 260);
+            p.style.setProperty('--dx', dx + 'px');
+            p.style.setProperty('--dy', dy + 'px');
+            p.style.setProperty('--rot', (Math.random() * 540 - 270) + 'deg');
+            p.style.animationDelay = (Math.random() * 120) + 'ms';
+            if (isCorrect) {
+                p.style.background = winColors[i % winColors.length];
+            } else {
+                p.textContent = missIcons[i % missIcons.length];
+            }
+            fxLayer.appendChild(p);
+            (function (el) {
+                setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1250);
+            })(p);
+        }
+    }
+
+    function updateHeartsPill() {
+        if (!quizHeartsPill) return;
+        if (quizUnitId !== 'survival') {
+            quizHeartsPill.hidden = true;
+            return;
+        }
+        var hearts = '';
+        for (var i = 0; i < 3; i++) {
+            hearts += i < quizHearts ? '❤️' : '🖤';
+        }
+        quizHeartsPill.textContent = hearts;
+        quizHeartsPill.hidden = false;
+    }
     var quizCombo = 0;
     var quizLocked = false;
     var quizTimerInterval = null;
@@ -931,6 +1012,13 @@
             quizQueue = generateBookKeyPointsQuiz(10);
         } else if (unitId === 'lightning') {
             quizQueue = shuffle(ALL_QUESTIONS).slice(0, 40);
+        } else if (unitId === 'survival') {
+            var survPool = ALL_QUESTIONS.map(function (q, idx) {
+                return q.tier ? q : Object.assign({}, q, { tier: (idx % 3) + 1 });
+            });
+            quizQueue = shuffle(survPool.filter(function (q) { return q.tier === 1; }))
+                .concat(shuffle(survPool.filter(function (q) { return q.tier === 2; })))
+                .concat(shuffle(survPool.filter(function (q) { return q.tier === 3; })));
         } else if (unitId === 'daily') {
             quizQueue = getDailyQuestions(10);
         } else {
@@ -973,8 +1061,10 @@
         quizWrongCount = 0;
         quizRoundXp = 0;
         quizCombo = 0;
+        quizHearts = 3;
         quizLocked = false;
         updateComboPill();
+        updateHeartsPill();
 
         if (quizTimerPill) {
             if (unitId === 'lightning') {
@@ -1013,9 +1103,13 @@
         if (!item) return;
         quizLocked = false;
 
-        if (quizUnitId === 'lightning') {
+        if (quizUnitId === 'lightning' || quizUnitId === 'survival') {
             quizProgressText.textContent = 'Score: ' + quizScore;
-            quizProgressFill.style.width = Math.round(((60 - quizTimeLeft) / 60) * 100) + '%';
+            if (quizUnitId === 'lightning') {
+                quizProgressFill.style.width = Math.round(((60 - quizTimeLeft) / 60) * 100) + '%';
+            } else {
+                quizProgressFill.style.width = Math.min(100, Math.round((quizScore / 15) * 100)) + '%';
+            }
         } else {
             quizProgressText.textContent = (quizIdx + 1) + '/' + quizQueue.length;
             quizProgressFill.style.width = Math.round((quizScore / Math.max(1, quizInitialTotal)) * 100) + '%';
@@ -1074,13 +1168,32 @@
             lostXp = 10;
             progress.xp = Math.max(0, progress.xp - lostXp);
             quizRoundXp -= lostXp;
-            if (quizUnitId !== 'lightning') {
+            if (quizUnitId === 'survival') {
+                quizHearts = Math.max(0, quizHearts - 1);
+                updateHeartsPill();
+            } else if (quizUnitId !== 'lightning') {
                 // Re-ask missed questions at the end of the round until answered correctly
                 quizQueue.push(Object.assign({}, item, { _isRetry: true }));
             }
         }
+        triggerAnswerFx(isCorrect, quizCombo);
         updateComboPill();
         syncProgress();
+
+        if (quizUnitId === 'survival') {
+            quizProgressText.textContent = 'Score: ' + quizScore;
+            quizProgressFill.style.width = Math.min(100, Math.round((quizScore / 15) * 100)) + '%';
+            var survCombo = quizCombo >= 5 ? ' · 3x FIRE!' : (quizCombo >= 3 ? ' · 2x COMBO!' : '');
+            quizFeedbackTitle.textContent = isCorrect
+                ? ('Correct! (+' + gainedXp + ' XP' + survCombo + ')')
+                : (quizHearts > 0 ? ('Missed (-' + lostXp + ' XP) · ' + quizHearts + ' ' + (quizHearts === 1 ? 'life' : 'lives') + ' left!') : 'Out of lives!');
+            quizFeedbackRef.innerHTML = linkifyScripture(item.ref);
+            quizFeedbackText.innerHTML = linkifyScripture(item.explain.en);
+            quizFeedback.className = 'quiz-feedback is-visible ' + (isCorrect ? 'is-correct' : 'is-wrong');
+            quizNextBtn.textContent = (quizHearts > 0 && quizIdx + 1 < quizQueue.length) ? 'Next Question →' : 'See Survival Results';
+            quizNextBtn.hidden = false;
+            return;
+        }
 
         if (quizUnitId === 'lightning') {
             quizProgressText.textContent = 'Score: ' + quizScore;
@@ -1143,6 +1256,21 @@
 
         var xpLabel = (quizRoundXp >= 0 ? '+' : '') + quizRoundXp + ' XP Net';
 
+        if (quizUnitId === 'survival') {
+            if (quizScore >= 10) {
+                progress.xp += 50;
+                quizRoundXp += 50;
+                syncProgress();
+            }
+            document.getElementById('quizSummaryTitle').textContent = quizScore >= 10 ? 'Survival Legend! ❤️' : 'Survival Run Complete!';
+            document.getElementById('quizSummaryScore').textContent = quizScore + ' Answered Before Out of Lives';
+            document.getElementById('quizSummaryXp').textContent = (quizRoundXp >= 0 ? '+' : '') + quizRoundXp + ' XP Net';
+            document.getElementById('quizSummaryMsg').textContent = quizScore >= 10
+                ? 'Incredible endurance! +50 Survival bonus XP awarded!'
+                : 'Great run! Try again to push past 10 in Survival Mode.';
+            return;
+        }
+
         if (quizUnitId === 'lightning') {
             document.getElementById('quizSummaryTitle').textContent = 'Time’s Up! ⚡';
             document.getElementById('quizSummaryScore').textContent = quizScore + ' Correct · ' + quizWrongCount + ' Missed';
@@ -1165,6 +1293,10 @@
     }
 
     quizNextBtn.addEventListener('click', function () {
+        if (quizUnitId === 'survival' && quizHearts <= 0) {
+            showQuizSummary();
+            return;
+        }
         if (quizIdx + 1 < quizQueue.length) {
             quizIdx += 1;
             renderQuizQuestion();
@@ -1178,6 +1310,19 @@
     document.getElementById('quizRestartBtn').addEventListener('click', function () {
         openQuiz(quizUnitId, quizUnitTitle);
     });
+    var survivalBtn = document.getElementById('startSurvivalBtn');
+    if (survivalBtn) {
+        survivalBtn.addEventListener('click', function () {
+            openQuiz('survival', 'Survival Mode');
+        });
+    }
+    var jumpBooksBtn = document.getElementById('jumpToBooksBtn');
+    if (jumpBooksBtn) {
+        jumpBooksBtn.addEventListener('click', function () {
+            var el = document.getElementById('booksArenaSection');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    }
 
     // =========================================================================
     // 66 BOOKS SORTER

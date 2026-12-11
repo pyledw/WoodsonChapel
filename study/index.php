@@ -79,24 +79,28 @@ $v = urlencode(WOODSON_VERSION);
                         <button type="button" class="btn-cta btn-cta-blitz" id="startLightningBtn">
                             &#9201; Lightning Blitz
                         </button>
+                        <button type="button" class="btn-cta btn-cta-survival" id="startSurvivalBtn">
+                            &#10084;&#65039; Survival (3 Lives)
+                        </button>
                         <button type="button" class="btn-cta btn-cta-secondary" id="startDailyChallengeBtn">
                             &#127919; Daily Challenge
                         </button>
                         <button type="button" class="btn-cta btn-cta-secondary" id="startBookPointsQuizBtn">
                             &#128214; Book Blitz
                         </button>
+                        <button type="button" class="btn-cta btn-cta-secondary" id="jumpToBooksBtn">
+                            &#128218; 66 Books Sorter
+                        </button>
                     </div>
                 </div>
 
                 <div class="section-label">Game Categories</div>
                 <div class="unit-list" id="unitList"></div>
-            </section>
 
-            <!-- TAB 2: 66 BOOKS (OT/NT SORTER GAME + KEY POINTS REFERENCE) -->
-            <section class="app-view" data-view="books" aria-label="66 Books of the Bible">
+                <div class="section-label" id="booksArenaSection" style="margin-top:1.75rem;">66 Books Arena</div>
                 <div class="subtab-bar" role="tablist">
                     <button type="button" class="subtab-btn is-active" data-book-sub="sorter">OT / NT Sorter Game</button>
-                    <button type="button" class="subtab-btn" data-book-sub="keypoints">66 Books Reference</button>
+                    <button type="button" class="subtab-btn" data-book-sub="keypoints">66 Books Mastery</button>
                 </div>
 
                 <!-- Sub-panel A: 66 Books Key Points Explorer -->
@@ -265,15 +269,11 @@ $v = urlencode(WOODSON_VERSION);
             </section>
         </main>
 
-        <!-- Bottom Mobile Navigation Bar (5 Tabs) -->
-        <nav class="bottom-nav bottom-nav-5" aria-label="Study app navigation">
+        <!-- Bottom Mobile Navigation Bar (4 Tabs) -->
+        <nav class="bottom-nav" aria-label="Study app navigation">
             <button type="button" class="bottom-nav-btn is-active" data-tab="learn">
                 <span class="nav-icon" aria-hidden="true">&#127918;</span>
                 <span class="nav-label">Play</span>
-            </button>
-            <button type="button" class="bottom-nav-btn" data-tab="books">
-                <span class="nav-icon" aria-hidden="true">&#128218;</span>
-                <span class="nav-label">66 Books</span>
             </button>
             <button type="button" class="bottom-nav-btn" data-tab="characters">
                 <span class="nav-icon" aria-hidden="true">&#128101;</span>
@@ -299,6 +299,7 @@ $v = urlencode(WOODSON_VERSION);
                     <div class="mini-progress-fill" id="quizProgressFill"></div>
                 </div>
                 <span class="quiz-timer-pill" id="quizTimerPill" hidden>60s</span>
+                <span class="quiz-hearts-pill" id="quizHeartsPill" hidden>&#10084;&#65039;&#10084;&#65039;&#10084;&#65039;</span>
                 <span class="quiz-combo-pill" id="quizComboPill" hidden>&#128293; 2x</span>
                 <span class="quiz-counter" id="quizProgressText">1/10</span>
             </div>
@@ -405,10 +406,15 @@ $v = urlencode(WOODSON_VERSION);
         </div>
     </div>
 
+    <!-- CORNER CELEBRATION / MISS POPUP & CONFETTI LAYER -->
+    <div class="fx-layer" id="fxLayer" aria-hidden="true"></div>
+    <div class="corner-toast" id="cornerToast" hidden aria-live="polite"></div>
+
     <script src="study-data.js?v=<?= $v ?>"></script>
     <script src="study-extra-data.js?v=<?= $v ?>"></script>
     <script src="study-pillars-data.js?v=<?= $v ?>"></script>
     <script src="study-lesser-data.js?v=<?= $v ?>"></script>
+    <script src="study-more-data.js?v=<?= $v ?>"></script>
     <script src="study.js?v=<?= $v ?>"></script>
 </body>
 </html>

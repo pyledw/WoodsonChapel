@@ -2140,3 +2140,111 @@ html, body {
         grid-template-columns: repeat(3, minmax(0, 1fr));
     }
 }
+
+
+/* ==========================================================================
+   SURVIVAL MODE, GAME MODES GRID & CORNER CELEBRATION / MISS FX
+   ========================================================================== */
+.btn-cta-survival {
+    background: linear-gradient(135deg, #be123c, #e11d48);
+    color: #fff;
+    border: none;
+}
+
+.btn-cta-survival:hover {
+    filter: brightness(1.06);
+}
+
+.quiz-hearts-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: #fff1f2;
+    border: 1px solid #fecdd3;
+    font-size: 0.8rem;
+    letter-spacing: 0.05em;
+}
+
+.fx-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 120;
+    overflow: hidden;
+}
+
+.fx-confetti {
+    position: absolute;
+    width: 10px;
+    height: 14px;
+    border-radius: 3px;
+    opacity: 0;
+    animation: fxPopConfetti 1.05s cubic-bezier(0.18, 0.89, 0.32, 1.12) forwards;
+}
+
+.fx-miss-drop {
+    position: absolute;
+    font-size: 1.25rem;
+    opacity: 0;
+    animation: fxPopMiss 0.95s ease-out forwards;
+}
+
+@keyframes fxPopConfetti {
+    0% {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) rotate(0deg) scale(0.6);
+    }
+    35% {
+        opacity: 1;
+    }
+    100% {
+        opacity: 0;
+        transform: translate3d(var(--dx), var(--dy), 0) rotate(var(--rot)) scale(1.1);
+    }
+}
+
+@keyframes fxPopMiss {
+    0% {
+        opacity: 0.95;
+        transform: translate3d(0, 0, 0) scale(0.7);
+    }
+    40% {
+        opacity: 0.95;
+    }
+    100% {
+        opacity: 0;
+        transform: translate3d(var(--dx), calc(var(--dy) * 0.45), 0) scale(1);
+    }
+}
+
+.corner-toast {
+    position: fixed;
+    right: 1rem;
+    bottom: 5.5rem;
+    z-index: 125;
+    padding: 0.7rem 1.1rem;
+    border-radius: 14px;
+    font-weight: 800;
+    font-size: 0.98rem;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+    transform: translate3d(120%, 20px, 0) scale(0.9);
+    opacity: 0;
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    pointer-events: none;
+}
+
+.corner-toast.is-show {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+}
+
+.corner-toast.is-win {
+    background: linear-gradient(135deg, #15803d, #22c55e);
+    color: #fff;
+}
+
+.corner-toast.is-miss {
+    background: linear-gradient(135deg, #9f1239, #e11d48);
+    color: #fff;
+}
