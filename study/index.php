@@ -357,8 +357,8 @@
             <p class="login-sub">Sign in or create an account to save your XP, track your 66-book progress, and join the leaderboard.</p>
 
             <div class="auth-mode-tabs" role="tablist">
-                <button type="button" class="auth-mode-tab is-active" id="authTabLogin" data-auth-mode="login">Sign In</button>
-                <button type="button" class="auth-mode-tab" id="authTabRegister" data-auth-mode="register">Create Account</button>
+                <button type="button" class="auth-mode-tab is-active" id="authTabLogin" data-auth-mode="login" role="tab" aria-selected="true">Sign In</button>
+                <button type="button" class="auth-mode-tab" id="authTabRegister" data-auth-mode="register" role="tab" aria-selected="false">Sign Up</button>
             </div>
 
             <p class="login-error" id="loginError" hidden></p>
@@ -384,6 +384,11 @@
                     Sign In
                 </button>
             </form>
+
+            <p class="auth-switch-hint">
+                <span id="authSwitchPrompt">Don't have an account?</span>
+                <button type="button" class="auth-switch-link" id="authSwitchBtn">Sign up</button>
+            </p>
 
             <button type="button" class="text-btn login-guest-btn" id="loginGuestBtn">Continue as Guest (this device only)</button>
         </div>

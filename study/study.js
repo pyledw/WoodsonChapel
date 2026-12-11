@@ -108,21 +108,40 @@
     var authConfirmWrap = document.getElementById('authConfirmWrap');
     var authSubmitBtn = document.getElementById('authSubmitBtn');
     var authPasswordInput = document.getElementById('authPassword');
+    var authConfirmInput = document.getElementById('authConfirmPassword');
+    var authModalTitle = document.getElementById('authModalTitle');
+    var authSwitchPrompt = document.getElementById('authSwitchPrompt');
+    var authSwitchBtn = document.getElementById('authSwitchBtn');
 
     function setAuthMode(mode) {
         authMode = mode === 'register' ? 'register' : 'login';
-        if (authTabLogin) authTabLogin.classList.toggle('is-active', authMode === 'login');
-        if (authTabRegister) authTabRegister.classList.toggle('is-active', authMode === 'register');
-        if (authDisplayNameWrap) authDisplayNameWrap.hidden = authMode !== 'register';
-        if (authConfirmWrap) authConfirmWrap.hidden = authMode !== 'register';
-        if (authSubmitBtn) authSubmitBtn.textContent = authMode === 'register' ? 'Create Account' : 'Sign In';
-        if (authPasswordInput) authPasswordInput.setAttribute('autocomplete', authMode === 'register' ? 'new-password' : 'current-password');
+        var isRegister = authMode === 'register';
+        if (authTabLogin) {
+            authTabLogin.classList.toggle('is-active', !isRegister);
+            authTabLogin.setAttribute('aria-selected', isRegister ? 'false' : 'true');
+        }
+        if (authTabRegister) {
+            authTabRegister.classList.toggle('is-active', isRegister);
+            authTabRegister.setAttribute('aria-selected', isRegister ? 'true' : 'false');
+        }
+        if (authDisplayNameWrap) authDisplayNameWrap.hidden = !isRegister;
+        if (authConfirmWrap) authConfirmWrap.hidden = !isRegister;
+        if (authConfirmInput) authConfirmInput.required = isRegister;
+        if (authModalTitle) authModalTitle.textContent = isRegister ? 'Create Your Account' : 'Welcome to Bible Basics';
+        if (authSubmitBtn) authSubmitBtn.textContent = isRegister ? 'Sign Up' : 'Sign In';
+        if (authSwitchPrompt) authSwitchPrompt.textContent = isRegister ? 'Already have an account?' : "Don't have an account?";
+        if (authSwitchBtn) authSwitchBtn.textContent = isRegister ? 'Sign in' : 'Sign up';
+        if (authPasswordInput) authPasswordInput.setAttribute('autocomplete', isRegister ? 'new-password' : 'current-password');
         var errEl = document.getElementById('loginError');
         if (errEl) errEl.hidden = true;
     }
 
     if (authTabLogin) authTabLogin.addEventListener('click', function () { setAuthMode('login'); });
     if (authTabRegister) authTabRegister.addEventListener('click', function () { setAuthMode('register'); });
+    if (authSwitchBtn) authSwitchBtn.addEventListener('click', function () {
+        setAuthMode(authMode === 'login' ? 'register' : 'login');
+    });
+    setAuthMode('login');
 
     function handleAuthSubmit(e) {
         e.preventDefault();

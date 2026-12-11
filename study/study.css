@@ -1869,6 +1869,29 @@ html, body {
     gap: 0.25rem;
 }
 
+.auth-field[hidden] {
+    display: none;
+}
+
+.auth-switch-hint {
+    margin: 0.25rem 0 0.35rem;
+    font-size: 0.85rem;
+    color: var(--ink-soft, #475569);
+    text-align: center;
+}
+
+.auth-switch-link {
+    background: none;
+    border: none;
+    padding: 0;
+    margin-left: 0.25rem;
+    font: inherit;
+    font-weight: 700;
+    color: var(--navy, #243649);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
 .auth-field label {
     font-size: 0.78rem;
     font-weight: 700;
