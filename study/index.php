@@ -1,3 +1,7 @@
+<?php
+require_once __DIR__ . '/../partials/version.php';
+$v = urlencode(WOODSON_VERSION);
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -13,7 +17,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="study.css?v=6">
+    <link rel="stylesheet" href="study.css?v=<?= $v ?>">
 </head>
 <body>
 
@@ -391,6 +395,7 @@
             </p>
 
             <button type="button" class="text-btn login-guest-btn" id="loginGuestBtn">Continue as Guest (this device only)</button>
+            <div style="margin-top:0.5rem; font-size:0.72rem; color:var(--ink-soft,#64748b); opacity:0.75;">v<?= htmlspecialchars(WOODSON_VERSION) ?></div>
         </div>
     </div>
 
@@ -418,9 +423,9 @@
         </div>
     </div>
 
-    <script src="study-data.js?v=3"></script>
-    <script src="study-extra-data.js?v=1"></script>
-    <script src="study-pillars-data.js?v=1"></script>
-    <script src="study.js?v=6"></script>
+    <script src="study-data.js?v=<?= $v ?>"></script>
+    <script src="study-extra-data.js?v=<?= $v ?>"></script>
+    <script src="study-pillars-data.js?v=<?= $v ?>"></script>
+    <script src="study.js?v=<?= $v ?>"></script>
 </body>
 </html>

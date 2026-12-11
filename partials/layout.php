@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/version.php';
 require_once __DIR__ . '/i18n.php';
 require_once __DIR__ . '/data.php';
 
@@ -46,8 +47,8 @@ function woodson_render_header(string $activePage = 'home', string $pageTitle = 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Lora:ital,wght@0,400;0,600;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="<?= $bp ?>assets/css/woodson.css?v=2">
-    <link rel="stylesheet" href="<?= $bp ?>assets/css/themes.css?v=3">
+    <link rel="stylesheet" href="<?= $bp ?>assets/css/woodson.css?v=<?= urlencode(WOODSON_VERSION) ?>">
+    <link rel="stylesheet" href="<?= $bp ?>assets/css/themes.css?v=<?= urlencode(WOODSON_VERSION) ?>">
     <?= $extraHeadHtml ?>
 </head>
 <body data-theme="limestone">
@@ -235,6 +236,8 @@ function woodson_render_footer(string $basePath = '', string $extraScriptsHtml =
                     <?= w_t('Everyone is welcome — dress is casual, and we’d love to meet you this Sunday.', 'Todos son bienvenidos — vestimenta casual, y nos encantaría conocerle este domingo.') ?>
                     &nbsp;·&nbsp;
                     <button type="button" class="footer-theme-restore" id="woodsonRestoreThemes"><?= w_t('Layouts & Themes', 'Diseños y Temas') ?></button>
+                    &nbsp;·&nbsp;
+                    <span class="site-version" title="Build version">v<?= htmlspecialchars(WOODSON_VERSION) ?></span>
                 </span>
             </div>
         </div>
@@ -311,7 +314,7 @@ function woodson_render_footer(string $basePath = '', string $extraScriptsHtml =
         </div>
     </aside>
 
-    <script src="<?= $bp ?>assets/js/woodson.js?v=3"></script>
+    <script src="<?= $bp ?>assets/js/woodson.js?v=<?= urlencode(WOODSON_VERSION) ?>"></script>
     <?= $extraScriptsHtml ?>
 </body>
 </html>
