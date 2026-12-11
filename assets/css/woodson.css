@@ -1480,3 +1480,58 @@ p:last-child {
         display: none;
     }
 }
+
+
+/* ==========================================================================
+   MOBILE VIEWPORT CONTAINMENT & HEADER HAMBURGER FIT FIX
+   Prevents horizontal overflow on narrow Android/iOS screens so the hamburger
+   menu and fixed layout dock never clip or slide off the right edge.
+   ========================================================================== */
+html,
+body {
+    max-width: 100%;
+    overflow-x: clip;
+}
+
+@media (max-width: 780px) {
+    .header-inner {
+        gap: 0.45rem;
+        padding-left: 0.85rem;
+        padding-right: 0.85rem;
+        min-height: 64px;
+    }
+
+    .brand-logo {
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+
+    .brand-logo img {
+        max-width: 138px;
+        height: auto;
+        max-height: 30px;
+    }
+
+    .header-actions {
+        gap: 0.35rem;
+        flex-shrink: 0;
+    }
+
+    .lang-btn {
+        padding: 0.25rem 0.42rem;
+        font-size: 0.78rem;
+    }
+
+    .menu-toggle {
+        padding: 0.45rem 0.65rem;
+        font-size: 0.88rem;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+
+    .theme-dock {
+        right: max(12px, env(safe-area-inset-right));
+        bottom: max(12px, env(safe-area-inset-bottom));
+        max-width: calc(100vw - 24px);
+    }
+}

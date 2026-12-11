@@ -46,7 +46,7 @@
         var style = document.createElement('style');
         style.id = 'woodsonPwaStyles';
         style.textContent =
-            '.wpwa-overlay{position:fixed;inset:0;z-index:200;background:rgba(15,23,42,.58);backdrop-filter:blur(4px);display:flex;align-items:flex-end;justify-content:center;padding:1rem;}' +
+            '.wpwa-overlay{position:fixed;inset:0;z-index:10050;background:rgba(15,23,42,.58);backdrop-filter:blur(4px);display:flex;align-items:flex-end;justify-content:center;padding:1rem;}' +
             '.wpwa-overlay[hidden]{display:none!important;}' +
             '.wpwa-card{width:100%;max-width:440px;background:#fff;color:#1e293b;border-radius:18px;padding:1.25rem 1.25rem 1.15rem;box-shadow:0 18px 48px rgba(15,23,42,.28);font-family:system-ui,-apple-system,sans-serif;}' +
             '.wpwa-head{display:flex;align-items:center;gap:.75rem;margin-bottom:.7rem;}' +
