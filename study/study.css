@@ -1915,3 +1915,121 @@ html, body {
     border-color: var(--navy, #243649);
     box-shadow: 0 0 0 3px rgba(36, 54, 73, 0.12);
 }
+
+
+/* ==========================================================================
+   RESPONSIVE TABLET & DESKTOP FULL-SCREEN LAYOUT
+   Mobile stays single-column & thumb-friendly; tablet/desktop fills the screen.
+   ========================================================================== */
+@media (min-width: 768px) {
+    .app-shell {
+        max-width: 100%;
+        box-shadow: none;
+    }
+
+    .app-header {
+        padding-left: 1.75rem;
+        padding-right: 1.75rem;
+    }
+
+    .app-main {
+        padding: 1.5rem 1.75rem calc(5.75rem + env(safe-area-inset-bottom));
+        width: 100%;
+        max-width: 1280px;
+        margin: 0 auto;
+        box-sizing: border-box;
+    }
+
+    .bottom-nav {
+        max-width: 100%;
+        padding-left: 1.5rem;
+        padding-right: 1.5rem;
+    }
+
+    .bottom-nav-btn {
+        font-size: 0.82rem;
+        padding: 0.45rem 0.5rem;
+    }
+
+    .unit-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 1rem;
+    }
+
+    .stats-grid,
+    .badges-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .books-kp-list,
+    .characters-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.85rem;
+    }
+
+    /* Full-screen Quiz Mode on Tablet & Desktop */
+    .quiz-shell {
+        max-width: 100%;
+    }
+
+    .quiz-top-bar {
+        padding-left: 2rem;
+        padding-right: 2rem;
+    }
+
+    .quiz-body {
+        width: 100%;
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 2rem 2rem;
+        box-sizing: border-box;
+    }
+
+    .quiz-question {
+        font-size: 1.65rem;
+        margin-bottom: 1.5rem;
+    }
+
+    .quiz-options {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.9rem;
+    }
+
+    .quiz-option-btn {
+        min-height: 68px;
+        font-size: 1.02rem;
+    }
+
+    .quiz-bottom-bar {
+        width: 100%;
+        max-width: 920px;
+        margin: 0 auto;
+        padding-left: 2rem;
+        padding-right: 2rem;
+        box-sizing: border-box;
+    }
+}
+
+@media (min-width: 1100px) {
+    .app-header {
+        padding-left: 2.5rem;
+        padding-right: 2.5rem;
+    }
+
+    .app-main {
+        padding: 1.75rem 2.5rem calc(6rem + env(safe-area-inset-bottom));
+        max-width: 1440px;
+    }
+
+    .unit-list {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 1.1rem;
+    }
+
+    .books-kp-list,
+    .characters-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}

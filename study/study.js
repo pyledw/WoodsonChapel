@@ -775,6 +775,8 @@
     var quizIdx = 0;
     var quizScore = 0;
     var quizRoundXp = 0;
+    var quizInitialTotal = 0;
+    var quizWrongCount = 0;
     var quizCombo = 0;
     var quizLocked = false;
     var quizTimerInterval = null;
@@ -843,6 +845,8 @@
 
         quizIdx = 0;
         quizScore = 0;
+        quizInitialTotal = quizQueue.length;
+        quizWrongCount = 0;
         quizRoundXp = 0;
         quizCombo = 0;
         quizLocked = false;
@@ -890,9 +894,9 @@
             quizProgressFill.style.width = Math.round(((60 - quizTimeLeft) / 60) * 100) + '%';
         } else {
             quizProgressText.textContent = (quizIdx + 1) + '/' + quizQueue.length;
-            quizProgressFill.style.width = Math.round((quizIdx / quizQueue.length) * 100) + '%';
+            quizProgressFill.style.width = Math.round((quizScore / Math.max(1, quizInitialTotal)) * 100) + '%';
         }
-        quizCatTag.textContent = quizUnitTitle;
+        quizCatTag.textContent = item._isRetry ? (quizUnitTitle + ' · Retry Missed') : quizUnitTitle;
         quizQuestionText.textContent = item.q.en;
 
         quizFeedback.className = 'quiz-feedback';
@@ -926,6 +930,7 @@
 
         progress.answered += 1;
         var gainedXp = 0;
+        var lostXp = 0;
         if (isCorrect) {
             quizScore += 1;
             quizCombo += 1;
@@ -936,15 +941,23 @@
             progress.streak += 1;
             if (progress.streak > progress.bestStreak) progress.bestStreak = progress.streak;
         } else {
+            quizWrongCount += 1;
             quizCombo = 0;
             progress.streak = 0;
+            lostXp = 10;
+            progress.xp = Math.max(0, progress.xp - lostXp);
+            quizRoundXp -= lostXp;
+            if (quizUnitId !== 'lightning') {
+                // Re-ask missed questions at the end of the round until answered correctly
+                quizQueue.push(Object.assign({}, item, { _isRetry: true }));
+            }
         }
         updateComboPill();
         syncProgress();
 
         if (quizUnitId === 'lightning') {
             quizProgressText.textContent = 'Score: ' + quizScore;
-            quizFeedbackTitle.textContent = isCorrect ? ('Correct! (+' + gainedXp + ' XP)') : 'Missed! Keep moving!';
+            quizFeedbackTitle.textContent = isCorrect ? ('Correct! (+' + gainedXp + ' XP)') : ('Missed! (-' + lostXp + ' XP)');
             quizFeedbackRef.innerHTML = linkifyScripture(item.ref);
             quizFeedbackText.innerHTML = linkifyScripture(item.explain.en);
             quizFeedback.className = 'quiz-feedback is-visible ' + (isCorrect ? 'is-correct' : 'is-wrong');
@@ -960,9 +973,12 @@
             return;
         }
 
-        quizProgressFill.style.width = Math.round(((quizIdx + 1) / quizQueue.length) * 100) + '%';
+        quizProgressText.textContent = (quizIdx + 1) + '/' + quizQueue.length;
+        quizProgressFill.style.width = Math.round((quizScore / Math.max(1, quizInitialTotal)) * 100) + '%';
         var comboLabel = quizCombo >= 5 ? ' · 3x FIRE!' : (quizCombo >= 3 ? ' · 2x COMBO!' : '');
-        quizFeedbackTitle.textContent = isCorrect ? ('Correct! (+' + gainedXp + ' XP' + comboLabel + ')') : 'Not quite — Scripture Note:';
+        quizFeedbackTitle.textContent = isCorrect
+            ? ('Correct! (+' + gainedXp + ' XP' + comboLabel + ')')
+            : ('Missed (-' + lostXp + ' XP) · We’ll ask this again at the end');
         quizFeedbackRef.innerHTML = linkifyScripture(item.ref);
         quizFeedbackText.innerHTML = linkifyScripture(item.explain.en);
         quizFeedback.className = 'quiz-feedback is-visible ' + (isCorrect ? 'is-correct' : 'is-wrong');
@@ -973,10 +989,14 @@
 
     function showQuizSummary() {
         clearQuizTimers();
-        var totalAttempted = quizUnitId === 'lightning' ? Math.max(1, quizIdx + (quizLocked ? 1 : 0)) : quizQueue.length;
-        var pct = Math.round((quizScore / totalAttempted) * 100);
+        var totalAttempted = quizUnitId === 'lightning'
+            ? Math.max(1, quizIdx + (quizLocked ? 1 : 0))
+            : Math.max(1, quizInitialTotal + quizWrongCount);
+        var pct = quizUnitId === 'lightning'
+            ? Math.round((quizScore / totalAttempted) * 100)
+            : Math.round((quizInitialTotal / totalAttempted) * 100);
 
-        if (quizUnitId !== 'lightning' && pct === 100) {
+        if (quizUnitId !== 'lightning' && quizWrongCount === 0) {
             progress.perfectRounds += 1;
             progress.xp += 25;
             quizRoundXp += 25;
@@ -985,7 +1005,7 @@
             progress.xp += 50;
             quizRoundXp += 50;
         }
-        if (quizUnitId !== 'all' && quizUnitId !== 'bookpoints' && quizUnitId !== 'lightning' && quizUnitId !== 'daily' && pct >= 60 && progress.completedUnits.indexOf(quizUnitId) === -1) {
+        if (quizUnitId !== 'all' && quizUnitId !== 'bookpoints' && quizUnitId !== 'lightning' && quizUnitId !== 'daily' && progress.completedUnits.indexOf(quizUnitId) === -1) {
             progress.completedUnits.push(quizUnitId);
         }
         syncProgress();
@@ -994,25 +1014,26 @@
         quizBottomBar.hidden = true;
         quizSummaryArea.hidden = false;
 
+        var xpLabel = (quizRoundXp >= 0 ? '+' : '') + quizRoundXp + ' XP Net';
+
         if (quizUnitId === 'lightning') {
             document.getElementById('quizSummaryTitle').textContent = 'Time’s Up! ⚡';
-            document.getElementById('quizSummaryScore').textContent = quizScore + ' Correct in 60s';
-            document.getElementById('quizSummaryXp').textContent = '+' + quizRoundXp + ' XP Earned';
+            document.getElementById('quizSummaryScore').textContent = quizScore + ' Correct · ' + quizWrongCount + ' Missed';
+            document.getElementById('quizSummaryXp').textContent = xpLabel;
             document.getElementById('quizSummaryMsg').textContent = quizScore >= 10
                 ? 'Blazing fast! You crushed the Lightning Blitz!'
                 : 'Nice speed! Play again to beat your 60-second record.';
             return;
         }
 
-        document.getElementById('quizSummaryTitle').textContent = pct >= 80 ? 'Awesome Job!' : 'Round Complete!';
-        document.getElementById('quizSummaryScore').textContent = quizScore + ' / ' + quizQueue.length + ' (' + pct + '%)';
-        document.getElementById('quizSummaryXp').textContent = '+' + quizRoundXp + ' XP Earned';
+        document.getElementById('quizSummaryTitle').textContent = quizWrongCount === 0 ? 'Flawless Round!' : 'All Questions Mastered!';
+        document.getElementById('quizSummaryScore').textContent = quizInitialTotal + ' / ' + quizInitialTotal + ' Mastered (' + quizWrongCount + ' missed)';
+        document.getElementById('quizSummaryXp').textContent = xpLabel;
 
-        var msg = 'Great start! Jump back into another round to level up.';
+        var msg = 'You stuck with it and mastered every question!';
         if (quizUnitId === 'daily' && pct >= 60) msg = 'Daily Challenge cleared! +50 bonus XP awarded!';
-        else if (pct === 100) msg = 'Perfect score! +25 bonus XP. You really know your Scripture!';
-        else if (pct >= 80) msg = 'Strong work! You are climbing the leaderboard.';
-        else if (pct >= 60) msg = 'Nice effort! Category cleared—keep the streak alive!';
+        else if (quizWrongCount === 0) msg = 'Zero misses! +25 bonus XP. You really know your Scripture!';
+        else if (pct >= 80) msg = 'Strong work! You corrected every miss and finished strong.';
         document.getElementById('quizSummaryMsg').textContent = msg;
     }
 
@@ -1116,44 +1137,8 @@
     });
     sorterRestartBtn.addEventListener('click', startSorterRound);
 
-    // =========================================================================
-    // STUDY FLASHCARDS
-    // =========================================================================
-    var deck = DATA.flashcards.slice();
-    var cardIdx = 0;
-    var flashcardEl = document.getElementById('studyFlashcard');
-
-    function renderFlashcard() {
-        var c = deck[cardIdx];
-        if (!c || !flashcardEl) return;
-        flashcardEl.classList.remove('is-flipped');
-        document.getElementById('fcFrontText').textContent = c.front.en;
-        document.getElementById('fcBackText').textContent = c.back.en;
-        document.getElementById('fcRefText').textContent = c.ref;
-        document.getElementById('fcCounter').textContent = 'Card ' + (cardIdx + 1) + ' of ' + deck.length;
-    }
-
-    if (flashcardEl) {
-        flashcardEl.addEventListener('click', function () { flashcardEl.classList.toggle('is-flipped'); });
-    }
-    document.getElementById('fcFlipBtn').addEventListener('click', function () { flashcardEl.classList.toggle('is-flipped'); });
-    document.getElementById('fcPrevBtn').addEventListener('click', function () {
-        cardIdx = (cardIdx - 1 + deck.length) % deck.length;
-        renderFlashcard();
-    });
-    document.getElementById('fcNextBtn').addEventListener('click', function () {
-        cardIdx = (cardIdx + 1) % deck.length;
-        renderFlashcard();
-    });
-    document.getElementById('fcShuffleBtn').addEventListener('click', function () {
-        deck = shuffle(DATA.flashcards);
-        cardIdx = 0;
-        renderFlashcard();
-    });
-
     // --- Init ---
     startSorterRound();
-    renderFlashcard();
     renderCharacters();
 
     fetchMe().then(function (res) {

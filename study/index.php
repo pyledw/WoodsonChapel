@@ -192,8 +192,8 @@ $v = urlencode(WOODSON_VERSION);
                 </div>
             </section>
 
-            <!-- TAB 5: PROFILE & FLASHCARDS -->
-            <section class="app-view" data-view="profile" aria-label="Your Profile and Flashcards">
+            <!-- TAB 5: PROFILE -->
+            <section class="app-view" data-view="profile" aria-label="Your Profile">
                 <div class="profile-card">
                     <div class="profile-head">
                         <div class="profile-avatar-lg" id="profileAvatar">?</div>
@@ -252,32 +252,6 @@ $v = urlencode(WOODSON_VERSION);
                         <span class="badge-icon">&#128214;</span>
                         <span class="badge-name">Book Scholar</span>
                         <span class="badge-desc">10+ books studied/sorted</span>
-                    </div>
-                </div>
-
-                <div class="section-label">Quick Flashcards Review</div>
-                <div class="game-card">
-                    <div class="game-card-top">
-                        <span class="pill-tag" id="fcCounter">Card 1 of 14</span>
-                        <button type="button" class="text-btn" id="fcShuffleBtn">&#128256; Shuffle</button>
-                    </div>
-                    <div class="flashcard-stage">
-                        <div class="flashcard" id="studyFlashcard" tabindex="0" role="button" aria-label="Tap to flip card">
-                            <div class="flashcard-face flashcard-front">
-                                <span class="fc-badge">Tap to Flip</span>
-                                <div class="fc-text" id="fcFrontText"></div>
-                            </div>
-                            <div class="flashcard-face flashcard-back">
-                                <span class="fc-badge">Bible Basics</span>
-                                <div class="fc-text" id="fcBackText"></div>
-                                <span class="fc-ref" id="fcRefText"></span>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="fc-nav-row">
-                        <button type="button" class="btn-cta btn-cta-secondary" id="fcPrevBtn">&larr; Prev</button>
-                        <button type="button" class="btn-cta btn-cta-primary" id="fcFlipBtn">Flip</button>
-                        <button type="button" class="btn-cta btn-cta-secondary" id="fcNextBtn">Next &rarr;</button>
                     </div>
                 </div>
             </section>
