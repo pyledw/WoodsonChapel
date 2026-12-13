@@ -12,6 +12,7 @@
     var MORE = window.WOODSON_STUDY_MORE || { questions: [] };
     var EXPERT = window.WOODSON_STUDY_EXPERT || { questions: [] };
     var PACK = window.WOODSON_STUDY_PACK || { questions: [] };
+    var EXPANDED = window.WOODSON_STUDY_EXPANDED || { questions: [] };
     if (!DATA || !EXTRA) return;
 
     var STORAGE_PROG = 'woodson_study_guest_progress_v3';
@@ -35,7 +36,8 @@
         LESSER.questions || [],
         MORE.questions || [],
         EXPERT.questions || [],
-        PACK.questions || []
+        PACK.questions || [],
+        EXPANDED.questions || []
     );
 
     var DIFFICULTY_LEVELS = [
@@ -79,7 +81,8 @@
             perfectRounds: 0,
             booksSorted: 0,
             booksStudied: [],
-            completedUnits: []
+            completedUnits: [],
+            answeredCorrectIds: []
         };
     }
 
@@ -675,20 +678,27 @@
             card.querySelector('.unit-desc').textContent = u.desc;
 
             var levelsRow = card.querySelector('.unit-levels-row');
+            var currentUnlockedKey = 'easy';
             DIFFICULTY_LEVELS.forEach(function (lvl, idx) {
                 var done = isLevelCompleted(u.id, lvl.key);
                 var unlocked = isLevelUnlocked(u.id, idx);
+                if (unlocked) currentUnlockedKey = lvl.key;
                 var lBtn = document.createElement('button');
                 lBtn.type = 'button';
                 lBtn.className = 'unit-level-btn' + (done ? ' is-done' : (unlocked ? ' is-unlocked' : ' is-locked'));
                 lBtn.disabled = !unlocked;
                 lBtn.innerHTML = (done ? '&#10003; ' : (unlocked ? '' : '&#128274; ')) + lvl.label;
                 if (unlocked) {
-                    lBtn.addEventListener('click', function () {
+                    lBtn.addEventListener('click', function (e) {
+                        e.stopPropagation();
                         openQuiz(u.id, u.title, lvl.key);
                     });
                 }
                 levelsRow.appendChild(lBtn);
+            });
+
+            card.addEventListener('click', function () {
+                openQuiz(u.id, u.title, currentUnlockedKey);
             });
 
             list.appendChild(card);
@@ -861,49 +871,38 @@
     }
 
     // =========================================================================
-    // DYNAMIC BOOK KEY POINTS QUIZ GENERATOR (PROGRESSIVE MASTERY TIERS)
+    // DYNAMIC BOOK KEY POINTS QUIZ GENERATOR (OT/NT -> COMMON TOPICAL -> OBSCURE SUMMARY)
     // =========================================================================
+    var COMMON_BOOKS = [
+        'Genesis', 'Exodus', 'Ruth', '1 Samuel', '2 Samuel', 'Esther', 'Job',
+        'Psalms', 'Proverbs', 'Ecclesiastes', 'Isaiah', 'Daniel', 'Jonah',
+        'Matthew', 'Mark', 'Luke', 'John', 'Acts', 'Romans', '1 Corinthians',
+        'Ephesians', 'Philippians', 'Hebrews', 'James', 'Revelation'
+    ];
+
     function generateBookKeyPointsQuiz(count, forcedTier) {
-        var studiedCount = (progress.booksStudied || []).length;
-        // Max tier unlocks as you memorize more books: 0-9 -> Tier 1-2, 10-29 -> Tier 2, 30+ -> Tier 3
-        var maxTier = studiedCount >= 30 ? 3 : (studiedCount >= 10 ? 2 : 1);
-        var picked = shuffle(EXTRA.booksKeyPoints).slice(0, count);
+        var tier = forcedTier || 1;
+        var allBooks = EXTRA.booksKeyPoints || [];
+        var commonPool = allBooks.filter(function (b) { return COMMON_BOOKS.indexOf(b.book) !== -1; });
+        var obscurePool = allBooks.filter(function (b) { return COMMON_BOOKS.indexOf(b.book) === -1; });
 
-        var questions = picked.map(function (target, i) {
-            var progressRatio = i / Math.max(1, count - 1);
-            var tier = forcedTier ? Math.min(3, forcedTier) : 1;
-            if (!forcedTier) {
-                if (maxTier === 1) {
-                    tier = progressRatio >= 0.7 ? 2 : 1;
-                } else if (maxTier === 2) {
-                    tier = progressRatio < 0.35 ? 1 : (progressRatio < 0.8 ? 2 : 3);
-                } else {
-                    tier = progressRatio < 0.2 ? 1 : (progressRatio < 0.55 ? 2 : 3);
-                }
-            }
+        var sourcePool = allBooks;
+        if (tier === 2 && commonPool.length >= count) sourcePool = commonPool;
+        else if (tier >= 3 && obscurePool.length >= count) sourcePool = obscurePool;
 
-            // Pick harder distractors at higher tiers (same Testament for Tier 2, same Section for Tier 3)
-            var distractorPool = EXTRA.booksKeyPoints.filter(function (b) { return b.book !== target.book; });
-            if (tier === 3) {
-                var sameSec = distractorPool.filter(function (b) { return b.sec === target.sec; });
-                if (sameSec.length >= 3) distractorPool = sameSec;
-                else {
-                    var sameT3 = distractorPool.filter(function (b) { return b.t === target.t; });
-                    if (sameT3.length >= 3) distractorPool = sameT3;
-                }
-            } else if (tier === 2) {
-                var sameT = distractorPool.filter(function (b) { return b.t === target.t; });
-                if (sameT.length >= 3) distractorPool = sameT;
-            }
+        var seenSet = {};
+        (progress.answeredCorrectIds || []).forEach(function (id) { seenSet[id] = true; });
+        var unseenBooks = sourcePool.filter(function (b) { return !seenSet['bkp_' + tier + '_' + b.book]; });
+        var seenBooks = sourcePool.filter(function (b) { return !!seenSet['bkp_' + tier + '_' + b.book]; });
+        var picked = shuffle(unseenBooks).concat(shuffle(seenBooks)).slice(0, count);
 
-            var distractors = shuffle(distractorPool).slice(0, 3);
-            var choices = shuffle([target].concat(distractors));
-            var answerIdx = choices.indexOf(target);
+        return picked.map(function (target, i) {
+            var qId = 'bkp_' + tier + '_' + target.book;
 
-            // Tier 1: Simple Old Testament vs. New Testament
+            // Easy (Tier 1): ALL questions ask Old Testament vs. New Testament
             if (tier === 1) {
                 return {
-                    id: 'bkp_otnt_' + i,
+                    id: qId,
                     cat: 'bookpoints',
                     tier: 1,
                     q: { en: 'Which Testament is the book of ' + target.book + ' in?' },
@@ -914,11 +913,25 @@
                 };
             }
 
-            // Tier 2: Topical — What is in the book? (alternates between "What is [Book] about?" and "Which book covers [Topic]?")
+            var distractorCount = tier >= 4 ? 5 : 3; // 6 total options on Expert, 4 on Medium/Hard
+            var distractorPool = sourcePool.filter(function (b) { return b.book !== target.book; });
+            if (tier >= 4) {
+                var sameSec = allBooks.filter(function (b) { return b.book !== target.book && b.sec === target.sec; });
+                if (sameSec.length >= distractorCount) distractorPool = sameSec;
+            } else if (tier === 3) {
+                var sameT = distractorPool.filter(function (b) { return b.t === target.t; });
+                if (sameT.length >= distractorCount) distractorPool = sameT;
+            }
+
+            var distractors = shuffle(distractorPool).slice(0, distractorCount);
+            var choices = shuffle([target].concat(distractors));
+            var answerIdx = choices.indexOf(target);
+
+            // Medium (Tier 2): Topical questions for the more common books
             if (tier === 2) {
                 if (i % 2 === 0) {
                     return {
-                        id: 'bkp_topic_' + i,
+                        id: qId,
                         cat: 'bookpoints',
                         tier: 2,
                         q: { en: 'What is the main topic or focus of the book of ' + target.book + '?' },
@@ -929,10 +942,10 @@
                     };
                 }
                 return {
-                    id: 'bkp_which_topic_' + i,
+                    id: qId,
                     cat: 'bookpoints',
                     tier: 2,
-                    q: { en: 'Which ' + (target.t === 'OT' ? 'Old Testament' : 'New Testament') + ' book focuses on: "' + target.theme + '"?' },
+                    q: { en: 'Which well-known book focuses on: "' + target.theme + '"?' },
                     options: { en: choices.map(function (c) { return c.book; }) },
                     answer: answerIdx,
                     ref: target.book + ' (' + target.keyVerse + ')',
@@ -940,40 +953,21 @@
                 };
             }
 
-            // Tier 3: Deep Topical Details — Specific events/teachings inside the book
-            var deepPt = (target.keyPoints && target.keyPoints.length > 0)
-                ? target.keyPoints[target.keyPoints.length - 1]
+            // Hard (Tier 3) & Expert (Tier 4): Categorize more obscure books from their summary / key details
+            var summaryDetail = (target.keyPoints && target.keyPoints.length > 0)
+                ? target.keyPoints[tier >= 4 ? target.keyPoints.length - 1 : 0]
                 : target.theme;
-            if (i % 2 === 0 && target.keyPoints && target.keyPoints.length > 0) {
-                return {
-                    id: 'bkp_detail_in_' + i,
-                    cat: 'bookpoints',
-                    tier: 3,
-                    q: { en: 'Which of these specific topics or events is found in the book of ' + target.book + '?' },
-                    options: {
-                        en: choices.map(function (c) {
-                            return (c.keyPoints && c.keyPoints.length > 0) ? c.keyPoints[0] : c.theme;
-                        })
-                    },
-                    answer: answerIdx,
-                    ref: target.book + ' (' + target.keyVerse + ')',
-                    explain: { en: target.book + ' (' + target.sec + ' · ' + target.author + '): ' + target.keyPoints[0] }
-                };
-            }
             return {
-                id: 'bkp_detail_which_' + i,
+                id: qId,
                 cat: 'bookpoints',
-                tier: 3,
-                q: { en: 'Deep Study (' + target.sec + '): Which book records "' + deepPt + '"?' },
+                tier: tier,
+                q: { en: (tier >= 4 ? 'Expert Book Match: ' : 'Book Summary: ') + 'Which book is summarized by "' + summaryDetail + '"?' },
                 options: { en: choices.map(function (c) { return c.book; }) },
                 answer: answerIdx,
                 ref: target.book + ' (' + target.keyVerse + ')',
-                explain: { en: target.book + ' (' + target.sec + ' · ' + target.author + '): ' + deepPt }
+                explain: { en: target.book + ' (' + target.sec + ' · ' + target.author + '): ' + target.theme }
             };
         });
-
-        questions.sort(function (a, b) { return (a.tier || 1) - (b.tier || 1); });
-        return questions;
     }
 
     // =========================================================================
@@ -1136,6 +1130,36 @@
         }
     }
 
+    function scrambleQuestionOptions(item) {
+        if (!item || !item.options || !Array.isArray(item.options.en)) return item;
+        var opts = item.options.en;
+        // Keep fixed 2-choice OT/NT order intact
+        if (opts.length <= 2 && opts[0] === 'Old Testament' && opts[1] === 'New Testament') {
+            return item;
+        }
+        var pairs = opts.map(function (text, idx) {
+            return { text: text, isAns: idx === item.answer };
+        });
+        pairs = shuffle(pairs);
+        var newAns = 0;
+        var newOpts = pairs.map(function (p, idx) {
+            if (p.isAns) newAns = idx;
+            return p.text;
+        });
+        return Object.assign({}, item, {
+            options: Object.assign({}, item.options, { en: newOpts }),
+            answer: newAns
+        });
+    }
+
+    function preferUnseenQuestions(pool, count) {
+        var seenSet = {};
+        (progress.answeredCorrectIds || []).forEach(function (id) { seenSet[id] = true; });
+        var unseen = shuffle(pool.filter(function (q) { return !q.id || !seenSet[q.id]; }));
+        var seen = shuffle(pool.filter(function (q) { return q.id && !!seenSet[q.id]; }));
+        return unseen.concat(seen).slice(0, count);
+    }
+
     function openQuiz(unitId, title, levelKey) {
         clearQuizTimers();
         quizUnitId = unitId;
@@ -1168,9 +1192,14 @@
                 return Object.assign({}, q, { tier: autoTier });
             });
             if (lvlObj) {
-                // Prioritize the selected difficulty level, then nearest tiers to fill a full round
+                // Prioritize unseen questions at the selected difficulty level, then nearest tiers
                 var targetTier = lvlObj.tier;
+                var seenMap = {};
+                (progress.answeredCorrectIds || []).forEach(function (id) { seenMap[id] = true; });
                 var ordered = tieredPool.slice().sort(function (a, b) {
+                    var aSeen = (a.id && seenMap[a.id]) ? 1 : 0;
+                    var bSeen = (b.id && seenMap[b.id]) ? 1 : 0;
+                    if (aSeen !== bSeen) return aSeen - bSeen;
                     var da = Math.abs((a.tier || 1) - targetTier);
                     var db = Math.abs((b.tier || 1) - targetTier);
                     if (da !== db) return da - db;
@@ -1178,28 +1207,14 @@
                 });
                 quizQueue = shuffle(ordered.slice(0, count));
             } else {
-                var playerLevel = getLevelInfo(progress.xp).level;
-                var t1 = shuffle(tieredPool.filter(function (q) { return q.tier === 1; }));
-                var t2 = shuffle(tieredPool.filter(function (q) { return q.tier === 2; }));
-                var t3 = shuffle(tieredPool.filter(function (q) { return q.tier >= 3; }));
-                var want1 = playerLevel >= 4 ? Math.max(1, Math.floor(count * 0.2)) : (playerLevel >= 2 ? Math.floor(count * 0.3) : Math.ceil(count * 0.4));
-                var want2 = Math.ceil(count * 0.35);
-                var selected = t1.slice(0, want1).concat(t2.slice(0, want2), t3);
-                if (selected.length < count) {
-                    var usedIds = {};
-                    selected.forEach(function (q) { usedIds[q.id] = true; });
-                    shuffle(tieredPool).forEach(function (q) {
-                        if (selected.length < count && !usedIds[q.id]) {
-                            selected.push(q);
-                            usedIds[q.id] = true;
-                        }
-                    });
-                }
-                quizQueue = selected.slice(0, count).sort(function (a, b) {
+                quizQueue = preferUnseenQuestions(tieredPool, count).sort(function (a, b) {
                     return (a.tier || 1) - (b.tier || 1);
                 });
             }
         }
+
+        // Scramble multiple-choice option order on every question so answers are never in fixed positions
+        quizQueue = quizQueue.map(scrambleQuestionOptions);
 
         quizIdx = 0;
         quizScore = 0;
@@ -1315,6 +1330,10 @@
             progress.xp += gainedXp;
             progress.correct += 1;
             progress.streak += 1;
+            if (!Array.isArray(progress.answeredCorrectIds)) progress.answeredCorrectIds = [];
+            if (item.id && progress.answeredCorrectIds.indexOf(item.id) === -1) {
+                progress.answeredCorrectIds.push(item.id);
+            }
             if (progress.streak > progress.bestStreak) progress.bestStreak = progress.streak;
         } else {
             quizWrongCount += 1;
