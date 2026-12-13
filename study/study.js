@@ -601,9 +601,9 @@
         document.getElementById('bannerLevelNum').textContent = String(lv.level);
         document.getElementById('bannerXpFill').style.width = lv.intoLevel + '%';
         document.getElementById('bannerXpText').textContent = lv.intoLevel + ' / 100 XP to Level ' + (lv.level + 1);
-        var totalDynamicBookQs = (EXTRA.booksKeyPoints ? EXTRA.booksKeyPoints.length * 16 : 0);
-        var totalDynamicCharQs = (EXTRA.characters ? EXTRA.characters.length * 8 : 0);
-        var totalAvailableQs = ALL_QUESTIONS.length + totalDynamicBookQs + totalDynamicCharQs;
+        // Exact unique question count: curated questions + unique 66-Books items (66 Easy + 25 Medium + 41 Hard/Expert = 132)
+        var uniqueBookQs = (EXTRA.booksKeyPoints ? EXTRA.booksKeyPoints.length * 2 : 0);
+        var totalAvailableQs = ALL_QUESTIONS.length + uniqueBookQs;
         document.getElementById('bannerUnitsText').textContent =
             progress.completedUnits.length + ' / ' + UNIT_META.length + ' Categories · ' + totalAvailableQs + ' Questions';
 
