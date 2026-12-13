@@ -138,6 +138,27 @@
         HARD_EXPERT.questions || []
     );
 
+    // Balance every category into an even ~25% Easy / 25% Medium / 25% Hard / 25% Expert split
+    // while keeping explicitly tagged Hard (3) and Expert (4) questions in the upper tiers.
+    (function balanceCategoryTiers() {
+        var byCat = {};
+        ALL_QUESTIONS.forEach(function (q) {
+            var c = q.cat || 'all';
+            if (!byCat[c]) byCat[c] = [];
+            byCat[c].push(q);
+        });
+        Object.keys(byCat).forEach(function (c) {
+            var arr = byCat[c];
+            // Sort by existing tier (lowest first) so hardest questions naturally land in Hard/Expert
+            arr.sort(function (a, b) { return (a.tier || 2) - (b.tier || 2); });
+            var n = arr.length;
+            arr.forEach(function (q, i) {
+                var pct = i / Math.max(1, n);
+                q.tier = pct < 0.25 ? 1 : (pct < 0.5 ? 2 : (pct < 0.75 ? 3 : 4));
+            });
+        });
+    })();
+
     var DIFFICULTY_LEVELS = [
         { key: 'easy', label: 'Easy', tier: 1 },
         { key: 'medium', label: 'Medium', tier: 2 },
@@ -967,16 +988,11 @@
                 note: (q.explain && q.explain.en) ? q.explain.en : ''
             };
         });
-        // Also include all 66 Books as study items across Easy/Medium/Hard/Expert
-        var studyCommonBooks = [
-            'Genesis', 'Exodus', 'Ruth', '1 Samuel', '2 Samuel', 'Esther', 'Job',
-            'Psalms', 'Proverbs', 'Ecclesiastes', 'Isaiah', 'Daniel', 'Jonah',
-            'Matthew', 'Mark', 'Luke', 'John', 'Acts', 'Romans', '1 Corinthians',
-            'Ephesians', 'Philippians', 'Hebrews', 'James', 'Revelation'
-        ];
-        (EXTRA.booksKeyPoints || []).forEach(function (b, idx) {
-            var isCommon = studyCommonBooks.indexOf(b.book) !== -1;
-            var bookTier = isCommon ? (idx % 2 === 0 ? 1 : 2) : (idx % 2 === 0 ? 3 : 4);
+        // Also include all 66 Books evenly across Easy / Medium / Hard / Expert (~25% each)
+        var allBooks = EXTRA.booksKeyPoints || [];
+        allBooks.forEach(function (b, idx) {
+            var pct = idx / Math.max(1, allBooks.length);
+            var bookTier = pct < 0.25 ? 1 : (pct < 0.5 ? 2 : (pct < 0.75 ? 3 : 4));
             items.push({
                 id: 'st_book_' + b.book.replace(/\s+/g, '_'),
                 cat: 'bookpoints',
