@@ -2365,3 +2365,45 @@ html, body {
     color: var(--ink);
     font-size: 0.88rem;
 }
+
+
+/* ==========================================================================
+   HEADER TEXT OVERLAP PREVENTION (MOBILE & COMPACT SCREENS)
+   ========================================================================== */
+.app-header {
+    gap: 0.5rem;
+}
+
+.app-header-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.app-brand {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.app-brand-title,
+.app-brand-sub {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.app-header-right {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.user-chip-name {
+    max-width: 92px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

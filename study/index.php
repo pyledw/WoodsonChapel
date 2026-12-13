@@ -29,7 +29,6 @@ $v = urlencode(WOODSON_VERSION);
         <!-- Compact App Header -->
         <header class="app-header">
             <div class="app-header-left">
-                <a class="app-back-link" href="../" title="Back to Woodson Chapel" aria-label="Back to Woodson Chapel">&larr;</a>
                 <div class="app-brand">
                     <span class="app-brand-title">Bible Basics</span>
                     <span class="app-brand-sub" id="headerLevelLabel">Level 1 · Seeker</span>
