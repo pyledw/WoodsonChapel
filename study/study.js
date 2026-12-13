@@ -180,7 +180,8 @@
             booksSorted: 0,
             booksStudied: [],
             completedUnits: [],
-            answeredCorrectIds: []
+            answeredCorrectIds: [],
+            studiedIds: []
         };
     }
 
@@ -936,43 +937,188 @@
     }
 
     // =========================================================================
-    // CHARACTERS OF THE BIBLE EXPLORER
+    // STUDY LIBRARY (BY CATEGORY & EASY/MEDIUM/HARD/EXPERT + READING SAFEGUARD)
     // =========================================================================
-    var charFilter = 'all';
-    var charListEl = document.getElementById('characterList');
+    var studyCatSelect = document.getElementById('studyCategorySelect');
+    var studyListEl = document.getElementById('studyCardList');
+    var studySummaryEl = document.getElementById('studyProgressSummary');
+    var studyCooldownEl = document.getElementById('studyCooldownNotice');
+    var studySelectedCat = 'all';
+    var studySelectedTier = 1;
+    var lastStudyCreditAt = 0;
+    var STUDY_READ_SECONDS = 6;
+    var STUDY_COOLDOWN_MS = 5000;
+    var STUDY_XP_REWARD = 3;
 
-    document.querySelectorAll('#charFilterPills .filter-pill').forEach(function (p) {
-        p.addEventListener('click', function () {
-            charFilter = p.getAttribute('data-cfilter');
-            document.querySelectorAll('#charFilterPills .filter-pill').forEach(function (x) {
-                x.classList.toggle('is-active', x === p);
-            });
-            renderCharacters();
+    function buildStudyItems() {
+        var items = ALL_QUESTIONS.map(function (q, idx) {
+            var tier = q.tier || ((idx % 4) + 1);
+            var ansText = (q.options && q.options.en && q.options.en[q.answer]) ? q.options.en[q.answer] : '';
+            return {
+                id: 'st_' + (q.id || idx),
+                cat: q.cat || 'all',
+                tier: Math.min(4, Math.max(1, tier)),
+                topic: q.q ? q.q.en : '',
+                answer: ansText,
+                ref: q.ref || '',
+                note: (q.explain && q.explain.en) ? q.explain.en : ''
+            };
         });
-    });
+        // Also include all 66 Books as study items across Easy/Medium/Hard/Expert
+        (EXTRA.booksKeyPoints || []).forEach(function (b, idx) {
+            var isCommon = COMMON_BOOKS.indexOf(b.book) !== -1;
+            var bookTier = isCommon ? (idx % 2 === 0 ? 1 : 2) : (idx % 2 === 0 ? 3 : 4);
+            items.push({
+                id: 'st_book_' + b.book.replace(/\s+/g, '_'),
+                cat: 'bookpoints',
+                tier: bookTier,
+                topic: b.book + ' (' + (b.t === 'OT' ? 'Old Testament' : 'New Testament') + ' · ' + b.sec + ')',
+                answer: b.theme,
+                ref: b.book + ' (' + b.keyVerse + ')',
+                note: (b.keyPoints || []).join(' ')
+            });
+        });
+        return items;
+    }
+
+    var ALL_STUDY_ITEMS = buildStudyItems();
+
+    function initStudyControls() {
+        if (studyCatSelect) {
+            studyCatSelect.innerHTML = '<option value="all">All Categories</option>';
+            UNIT_META.forEach(function (u) {
+                var opt = document.createElement('option');
+                opt.value = u.id;
+                opt.textContent = u.title;
+                studyCatSelect.appendChild(opt);
+            });
+            studyCatSelect.addEventListener('change', function () {
+                studySelectedCat = studyCatSelect.value || 'all';
+                renderStudyLibrary();
+            });
+        }
+
+        document.querySelectorAll('#studyLevelPills .filter-pill').forEach(function (pill) {
+            pill.addEventListener('click', function () {
+                studySelectedTier = parseInt(pill.getAttribute('data-slevel'), 10) || 1;
+                document.querySelectorAll('#studyLevelPills .filter-pill').forEach(function (p) {
+                    p.classList.toggle('is-active', p === pill);
+                });
+                renderStudyLibrary();
+            });
+        });
+    }
+
+    function renderStudyLibrary() {
+        if (!studyListEl) return;
+        if (!Array.isArray(progress.studiedIds)) progress.studiedIds = [];
+        var filtered = ALL_STUDY_ITEMS.filter(function (it) {
+            if (studySelectedCat !== 'all' && it.cat !== studySelectedCat) return false;
+            return it.tier === studySelectedTier;
+        });
+
+        var studiedCount = filtered.filter(function (it) {
+            return progress.studiedIds.indexOf(it.id) !== -1;
+        }).length;
+
+        if (studySummaryEl) {
+            var tierName = studySelectedTier === 4 ? 'Expert' : (studySelectedTier === 3 ? 'Hard' : (studySelectedTier === 2 ? 'Medium' : 'Easy'));
+            studySummaryEl.textContent = studiedCount + ' / ' + filtered.length + ' Studied (' + tierName + ')';
+        }
+
+        studyListEl.innerHTML = '';
+        if (filtered.length === 0) {
+            studyListEl.innerHTML = '<p class="leaderboard-empty">No study items in this category at this difficulty yet—try another level or "All Categories".</p>';
+            return;
+        }
+
+        filtered.forEach(function (it) {
+            var isStudied = progress.studiedIds.indexOf(it.id) !== -1;
+            var card = document.createElement('article');
+            card.className = 'study-item-card' + (isStudied ? ' is-studied' : '');
+
+            card.innerHTML =
+                '<div class="study-item-head">' +
+                    '<div class="study-item-topic"></div>' +
+                    '<button type="button" class="study-expand-btn">' + (isStudied ? '&#10003; Review' : '&#128214; Read &amp; Study') + '</button>' +
+                '</div>' +
+                '<div class="study-item-body" hidden>' +
+                    '<p class="study-item-answer"><strong>Key Truth:</strong> <span></span></p>' +
+                    '<p class="study-item-note"></p>' +
+                    '<div class="study-item-foot">' +
+                        '<span class="study-item-ref"></span>' +
+                        '<button type="button" class="study-mark-credit-btn"' + (isStudied ? ' disabled' : '') + '>' +
+                            (isStudied ? '&#10003; Studied (+3 XP)' : ('Read to unlock (' + STUDY_READ_SECONDS + 's)...')) +
+                        '</button>' +
+                    '</div>' +
+                '</div>';
+
+            card.querySelector('.study-item-topic').textContent = it.topic;
+            card.querySelector('.study-item-answer span').textContent = it.answer;
+            card.querySelector('.study-item-note').innerHTML = linkifyScripture(it.note);
+            card.querySelector('.study-item-ref').innerHTML = it.ref ? ('&#128214; ' + linkifyScripture(it.ref)) : '';
+
+            var expandBtn = card.querySelector('.study-expand-btn');
+            var bodyEl = card.querySelector('.study-item-body');
+            var markBtn = card.querySelector('.study-mark-credit-btn');
+            var timerStarted = false;
+            var unlocked = isStudied;
+
+            expandBtn.addEventListener('click', function () {
+                var opening = bodyEl.hidden;
+                bodyEl.hidden = !opening;
+                expandBtn.innerHTML = opening ? 'Hide' : (progress.studiedIds.indexOf(it.id) !== -1 ? '&#10003; Review' : '&#128214; Read &amp; Study');
+
+                if (opening && !isStudied && !timerStarted) {
+                    timerStarted = true;
+                    markBtn.disabled = true;
+                    var secsLeft = STUDY_READ_SECONDS;
+                    var iv = setInterval(function () {
+                        secsLeft -= 1;
+                        if (secsLeft > 0) {
+                            markBtn.textContent = 'Read to unlock (' + secsLeft + 's)...';
+                        } else {
+                            clearInterval(iv);
+                            unlocked = true;
+                            if (progress.studiedIds.indexOf(it.id) === -1) {
+                                markBtn.disabled = false;
+                                markBtn.textContent = '✓ Mark as Studied (+' + STUDY_XP_REWARD + ' XP)';
+                            }
+                        }
+                    }, 1000);
+                }
+            });
+
+            markBtn.addEventListener('click', function () {
+                if (!unlocked || progress.studiedIds.indexOf(it.id) !== -1) return;
+                var now = Date.now();
+                var waitMs = STUDY_COOLDOWN_MS - (now - lastStudyCreditAt);
+                if (lastStudyCreditAt > 0 && waitMs > 0) {
+                    var waitSec = Math.ceil(waitMs / 1000);
+                    if (studyCooldownEl) {
+                        studyCooldownEl.textContent = 'Take a moment to read — next study credit available in ' + waitSec + 's.';
+                        studyCooldownEl.hidden = false;
+                    }
+                    return;
+                }
+                if (studyCooldownEl) studyCooldownEl.hidden = true;
+                lastStudyCreditAt = now;
+                progress.studiedIds.push(it.id);
+                progress.xp += STUDY_XP_REWARD;
+                syncProgress();
+                card.classList.add('is-studied');
+                markBtn.disabled = true;
+                markBtn.innerHTML = '&#10003; Studied (+' + STUDY_XP_REWARD + ' XP)';
+                expandBtn.innerHTML = '&#10003; Review';
+                renderStudyLibrary();
+            });
+
+            studyListEl.appendChild(card);
+        });
+    }
 
     function renderCharacters() {
-        if (!charListEl) return;
-        var items = EXTRA.characters.filter(function (c) {
-            if (charFilter === 'OT') return c.t === 'OT';
-            if (charFilter === 'NT') return c.t === 'NT';
-            if (charFilter === 'Deeper Cut') return c.tag === 'Deeper Cut';
-            return true;
-        });
-        charListEl.innerHTML = '';
-        items.forEach(function (c) {
-            var card = document.createElement('article');
-            card.className = 'char-card';
-            card.innerHTML =
-                '<div class="char-card-top">' +
-                    '<h3 class="char-name">' + escapeHtml(c.name) + '</h3>' +
-                    '<span class="pill-tag' + (c.tag === 'Deeper Cut' ? ' pill-tag-accent' : '') + '">' + escapeHtml(c.t + ' · ' + c.tag) + '</span>' +
-                '</div>' +
-                '<div class="char-role">' + escapeHtml(c.role) + ' · ' + linkifyScripture(c.keyVerse) + '</div>' +
-                '<p class="char-summary">' + escapeHtml(c.summary) + '</p>' +
-                '<p class="char-lesson"><strong>Takeaway:</strong> ' + escapeHtml(c.lesson) + '</p>';
-            charListEl.appendChild(card);
-        });
+        renderStudyLibrary();
     }
 
     // =========================================================================
@@ -1786,6 +1932,7 @@
     if (sorterRestartBtn) sorterRestartBtn.addEventListener('click', startSorterRound);
 
     // --- Init ---
+    initStudyControls();
     startSorterRound();
     renderCharacters();
     renderAllProgress();

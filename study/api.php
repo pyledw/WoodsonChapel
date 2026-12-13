@@ -47,6 +47,7 @@ function default_progress(): array {
         'booksStudied' => [],
         'completedUnits' => [],
         'answeredCorrectIds' => [],
+        'studiedIds' => [],
         'updatedAt' => date('c'),
     ];
 }
@@ -112,6 +113,7 @@ function sanitize_progress(array $raw): array {
         'booksStudied' => sanitize_string_list($raw['booksStudied'] ?? [], 66),
         'completedUnits' => sanitize_string_list($raw['completedUnits'] ?? [], 120),
         'answeredCorrectIds' => sanitize_string_list($raw['answeredCorrectIds'] ?? [], 1000),
+        'studiedIds' => sanitize_string_list($raw['studiedIds'] ?? [], 1000),
         'updatedAt' => date('c'),
     ];
 }

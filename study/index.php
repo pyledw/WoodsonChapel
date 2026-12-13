@@ -98,29 +98,31 @@ $v = urlencode(WOODSON_VERSION);
                 <div class="unit-list" id="unitList"></div>
             </section>
 
-            <!-- TAB 3: CHARACTERS OF THE BIBLE -->
-            <section class="app-view" data-view="characters" aria-label="Characters of the Bible">
+            <!-- TAB 2: STUDY LIBRARY (EASY / MEDIUM / HARD / EXPERT) -->
+            <section class="app-view" data-view="study" aria-label="Study Library">
                 <div class="section-hero-card">
                     <div>
-                        <span class="banner-eyebrow">Targeted Study</span>
-                        <h2 class="section-hero-title">Characters of the Bible</h2>
-                        <p class="section-hero-sub">Explore both foundational figures and lesser-known heroes like Melchizedek, Bezalel, Abigail, Mephibosheth, Lydia, and Onesimus.</p>
-                    </div>
-                    <button type="button" class="btn-cta btn-cta-primary" id="startCharactersQuizBtn">
-                        &#127919; Quiz Bible Characters
-                    </button>
-                </div>
-
-                <div class="explorer-toolbar" style="margin-top:0.9rem;">
-                    <div class="filter-pills" id="charFilterPills">
-                        <button type="button" class="filter-pill is-active" data-cfilter="all">All (24)</button>
-                        <button type="button" class="filter-pill" data-cfilter="Deeper Cut">Deeper Cuts</button>
-                        <button type="button" class="filter-pill" data-cfilter="OT">Old Testament</button>
-                        <button type="button" class="filter-pill" data-cfilter="NT">New Testament</button>
+                        <span class="banner-eyebrow">Prepare for the Arena</span>
+                        <h2 class="section-hero-title">Scripture Study Library</h2>
+                        <p class="section-hero-sub">Read the Bible passages and study notes by category and difficulty level before playing. Open each card, take time to read, and earn <strong>+3 XP</strong> per item studied.</p>
                     </div>
                 </div>
 
-                <div class="character-list" id="characterList"></div>
+                <div class="study-toolbar" style="margin-top:0.9rem;">
+                    <div class="study-filter-row">
+                        <select id="studyCategorySelect" class="study-select" aria-label="Select study category"></select>
+                        <span class="pill-tag" id="studyProgressSummary">0 / 0 Studied</span>
+                    </div>
+                    <div class="filter-pills" id="studyLevelPills">
+                        <button type="button" class="filter-pill is-active" data-slevel="1">Easy</button>
+                        <button type="button" class="filter-pill" data-slevel="2">Medium</button>
+                        <button type="button" class="filter-pill" data-slevel="3">Hard</button>
+                        <button type="button" class="filter-pill" data-slevel="4">Expert</button>
+                    </div>
+                    <p class="study-cooldown-notice" id="studyCooldownNotice" hidden></p>
+                </div>
+
+                <div class="study-card-list" id="studyCardList"></div>
             </section>
 
             <!-- TAB 4: OVERALL LEADERBOARD -->
@@ -220,9 +222,9 @@ $v = urlencode(WOODSON_VERSION);
                 <span class="nav-icon" aria-hidden="true">&#127918;</span>
                 <span class="nav-label">Play</span>
             </button>
-            <button type="button" class="bottom-nav-btn" data-tab="characters">
-                <span class="nav-icon" aria-hidden="true">&#128101;</span>
-                <span class="nav-label">People</span>
+            <button type="button" class="bottom-nav-btn" data-tab="study">
+                <span class="nav-icon" aria-hidden="true">&#128214;</span>
+                <span class="nav-label">Study</span>
             </button>
             <button type="button" class="bottom-nav-btn" data-tab="leaderboard">
                 <span class="nav-icon" aria-hidden="true">&#127942;</span>
