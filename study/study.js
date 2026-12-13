@@ -829,9 +829,12 @@
     document.getElementById('startBookPointsQuizBtn').addEventListener('click', function () {
         openQuiz('bookpoints', 'Book Blitz');
     });
-    document.getElementById('startCharactersQuizBtn').addEventListener('click', function () {
-        openQuiz('characters', 'Characters of the Bible');
-    });
+    var charsQuizBtn = document.getElementById('startCharactersQuizBtn');
+    if (charsQuizBtn) {
+        charsQuizBtn.addEventListener('click', function () {
+            openQuiz('characters', 'Characters of the Bible');
+        });
+    }
 
     // =========================================================================
     // 66 BOOKS SUB-TABS & KEY POINTS EXPLORER
