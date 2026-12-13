@@ -19,6 +19,55 @@
     var STORAGE_PROG = 'woodson_study_guest_progress_v3';
     var STORAGE_GUEST_NAME = 'woodson_study_guest_name_v1';
     var STORAGE_SESSIONS = 'woodson_study_sessions_v1';
+    var STORAGE_DAILY_DONE = 'woodson_study_daily_done_v1';
+
+    function getTodayDateKey() {
+        var d = new Date();
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+
+    function loadDailyDoneMap() {
+        try {
+            var raw = localStorage.getItem(STORAGE_DAILY_DONE);
+            if (!raw) return {};
+            var parsed = JSON.parse(raw);
+            if (!parsed || parsed.date !== getTodayDateKey()) return {};
+            return parsed.modes || {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    function markDailyModeDone(modeKey) {
+        if (!modeKey) return;
+        try {
+            var modes = loadDailyDoneMap();
+            modes[modeKey] = true;
+            localStorage.setItem(STORAGE_DAILY_DONE, JSON.stringify({
+                date: getTodayDateKey(),
+                modes: modes
+            }));
+            updateDailyModeHighlights();
+        } catch (e) {}
+    }
+
+    function updateDailyModeHighlights() {
+        var done = loadDailyDoneMap();
+        var map = [
+            { id: 'startQuickMixBtn', key: 'all' },
+            { id: 'startLightningBtn', key: 'lightning' },
+            { id: 'startSurvivalBtn', key: 'survival' },
+            { id: 'startDailyChallengeBtn', key: 'daily' },
+            { id: 'startBookPointsQuizBtn', key: 'bookpoints' }
+        ];
+        map.forEach(function (item) {
+            var btn = document.getElementById(item.id);
+            if (!btn) return;
+            var isDone = !!done[item.key];
+            btn.classList.toggle('is-done-today', isDone);
+            btn.setAttribute('data-done-today', isDone ? 'true' : 'false');
+        });
+    }
 
     function loadSavedSessions() {
         try {
@@ -584,6 +633,7 @@
         toggleClass('badgeBooks', 'is-earned', (progress.booksSorted + progress.booksStudied.length) >= 10);
 
         renderUnitList();
+        updateDailyModeHighlights();
     }
 
     function toggleClass(id, cls, on) {
@@ -1533,6 +1583,9 @@
                 }
                 clearSessionState(quizUnitId, quizLevelKey);
             }
+        }
+        if (quizUnitId === 'all' || quizUnitId === 'lightning' || quizUnitId === 'survival' || quizUnitId === 'daily' || quizUnitId === 'bookpoints') {
+            markDailyModeDone(quizUnitId);
         }
         syncProgress();
 

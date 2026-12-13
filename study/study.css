@@ -2429,3 +2429,24 @@ html, body {
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
+
+/* Daily Arena Mode Completed Highlight (resets each day) */
+.banner-cta-grid .btn-cta.is-done-today {
+    position: relative;
+    border: 2px solid #22c55e !important;
+    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.22);
+}
+
+.banner-cta-grid .btn-cta.is-done-today::after {
+    content: '✓ Today';
+    display: inline-block;
+    margin-left: 0.4rem;
+    padding: 0.1rem 0.42rem;
+    border-radius: 999px;
+    background: #16a34a;
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 800;
+    vertical-align: middle;
+}
