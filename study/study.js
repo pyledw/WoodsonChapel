@@ -13,6 +13,7 @@
     var EXPERT = window.WOODSON_STUDY_EXPERT || { questions: [] };
     var PACK = window.WOODSON_STUDY_PACK || { questions: [] };
     var EXPANDED = window.WOODSON_STUDY_EXPANDED || { questions: [] };
+    var HARD_EXPERT = window.WOODSON_STUDY_HARD_EXPERT || { questions: [] };
     if (!DATA || !EXTRA) return;
 
     var STORAGE_PROG = 'woodson_study_guest_progress_v3';
@@ -84,7 +85,8 @@
         MORE.questions || [],
         EXPERT.questions || [],
         PACK.questions || [],
-        EXPANDED.questions || []
+        EXPANDED.questions || [],
+        HARD_EXPERT.questions || []
     );
 
     var DIFFICULTY_LEVELS = [
@@ -542,8 +544,8 @@
         document.getElementById('bannerLevelNum').textContent = String(lv.level);
         document.getElementById('bannerXpFill').style.width = lv.intoLevel + '%';
         document.getElementById('bannerXpText').textContent = lv.intoLevel + ' / 100 XP to Level ' + (lv.level + 1);
-        var totalDynamicBookQs = (EXTRA.booksKeyPoints ? EXTRA.booksKeyPoints.length * 8 : 0);
-        var totalDynamicCharQs = (EXTRA.characters ? EXTRA.characters.length * 4 : 0);
+        var totalDynamicBookQs = (EXTRA.booksKeyPoints ? EXTRA.booksKeyPoints.length * 16 : 0);
+        var totalDynamicCharQs = (EXTRA.characters ? EXTRA.characters.length * 8 : 0);
         var totalAvailableQs = ALL_QUESTIONS.length + totalDynamicBookQs + totalDynamicCharQs;
         document.getElementById('bannerUnitsText').textContent =
             progress.completedUnits.length + ' / ' + UNIT_META.length + ' Categories · ' + totalAvailableQs + ' Questions';
@@ -736,10 +738,10 @@
                 lBtn.className = 'unit-level-btn' + (done ? ' is-done' : (unlocked ? ' is-unlocked' : ' is-locked'));
                 lBtn.disabled = !unlocked;
                 if (savedSess) {
-                    lBtn.innerHTML = '&#9654; ' + lvl.label + ' (' + savedSess.score + '/' + savedSess.initialTotal + ')';
+                    lBtn.innerHTML = '<span class="lvl-name">&#9654; ' + lvl.label + '</span><span class="lvl-prog">' + savedSess.score + '/' + savedSess.initialTotal + '</span>';
                     lBtn.title = 'Resume where you left off (' + savedSess.score + ' of ' + savedSess.initialTotal + ' mastered)';
                 } else {
-                    lBtn.innerHTML = (done ? '&#10003; ' : (unlocked ? '' : '&#128274; ')) + lvl.label;
+                    lBtn.innerHTML = '<span class="lvl-name">' + (done ? '&#10003; ' : (unlocked ? '' : '&#128274; ')) + lvl.label + '</span>';
                 }
                 if (unlocked) {
                     lBtn.addEventListener('click', function (e) {
@@ -1290,7 +1292,21 @@
                 });
                 quizQueue = shuffle(ordered.slice(0, count));
             } else {
-                quizQueue = preferUnseenQuestions(tieredPool, count).sort(function (a, b) {
+                // Quick Mix adapts to the user's current level/progress (Easy -> Medium -> Hard -> Expert)
+                var playerLv = getLevelInfo(progress.xp).level;
+                var adaptiveTier = playerLv >= 6 ? 4 : (playerLv >= 4 ? 3 : (playerLv >= 2 ? 2 : 1));
+                var seenQMap = {};
+                (progress.answeredCorrectIds || []).forEach(function (id) { seenQMap[id] = true; });
+                var adaptiveOrdered = tieredPool.slice().sort(function (a, b) {
+                    var aSeen = (a.id && seenQMap[a.id]) ? 1 : 0;
+                    var bSeen = (b.id && seenQMap[b.id]) ? 1 : 0;
+                    if (aSeen !== bSeen) return aSeen - bSeen;
+                    var da = Math.abs((a.tier || 1) - adaptiveTier);
+                    var db = Math.abs((b.tier || 1) - adaptiveTier);
+                    if (da !== db) return da - db;
+                    return Math.random() - 0.5;
+                });
+                quizQueue = adaptiveOrdered.slice(0, count).sort(function (a, b) {
                     return (a.tier || 1) - (b.tier || 1);
                 });
             }
