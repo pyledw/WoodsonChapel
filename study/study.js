@@ -793,9 +793,15 @@
 
     // --- Learn Path Units ---
     function isLevelCompleted(unitId, levelKey) {
-        if (progress.completedUnits.indexOf(unitId + '_' + levelKey) !== -1) return true;
-        if (levelKey === 'easy' && progress.completedUnits.indexOf(unitId) !== -1) return true;
-        return false;
+        var totalPacks = getPackCountForLevel(unitId, levelKey);
+        if (totalPacks > 1) {
+            for (var i = 0; i < totalPacks; i++) {
+                if (!isPackCompleted(unitId, levelKey, i)) return false;
+            }
+            return true;
+        }
+        return progress.completedUnits.indexOf(unitId + '_' + levelKey) !== -1
+            || isPackCompleted(unitId, levelKey, 0);
     }
 
     function isLevelUnlocked(unitId, levelIdx) {
@@ -1837,16 +1843,13 @@
             quizRoundXp += 50;
         }
         if (quizUnitId !== 'all' && quizUnitId !== 'lightning' && quizUnitId !== 'daily' && quizUnitId !== 'survival') {
-            if (progress.completedUnits.indexOf(quizUnitId) === -1) {
-                progress.completedUnits.push(quizUnitId);
-            }
             if (quizLevelKey) {
                 var packTag = quizUnitId + '_' + quizLevelKey + '_p' + (quizPackIdx + 1);
                 if (progress.completedUnits.indexOf(packTag) === -1) {
                     progress.completedUnits.push(packTag);
                 }
                 clearSessionState(quizUnitId, quizLevelKey + '_p' + (quizPackIdx + 1));
-                // Unlock the next difficulty level once ALL packs in this level are completed
+                // Unlock the next difficulty level ONLY once ALL packs in this level are completed
                 var allPacksDone = true;
                 for (var pi = 0; pi < quizTotalPacks; pi++) {
                     if (!isPackCompleted(quizUnitId, quizLevelKey, pi)) {
@@ -1858,6 +1861,9 @@
                     var lvlTag = quizUnitId + '_' + quizLevelKey;
                     if (progress.completedUnits.indexOf(lvlTag) === -1) {
                         progress.completedUnits.push(lvlTag);
+                    }
+                    if (quizLevelKey === 'expert' && progress.completedUnits.indexOf(quizUnitId) === -1) {
+                        progress.completedUnits.push(quizUnitId);
                     }
                 }
             }
