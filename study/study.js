@@ -1266,8 +1266,26 @@
         return unseen.concat(seen).slice(0, count);
     }
 
+    var quizHistoryPushed = false;
+
+    function pushQuizHistory() {
+        if (quizHistoryPushed) return;
+        try {
+            history.pushState({ woodsonStudyQuiz: true }, '');
+            quizHistoryPushed = true;
+        } catch (e) {}
+    }
+
+    window.addEventListener('popstate', function () {
+        if (quizOverlay && !quizOverlay.hidden) {
+            quizHistoryPushed = false;
+            closeQuiz(true);
+        }
+    });
+
     function openQuiz(unitId, title, levelKey, forceRestart) {
         clearQuizTimers();
+        pushQuizHistory();
         quizUnitId = unitId;
         quizLevelKey = levelKey || '';
         var lvlObj = DIFFICULTY_LEVELS.filter(function (l) { return l.key === quizLevelKey; })[0] || null;
@@ -1403,18 +1421,24 @@
         renderQuizQuestion();
     }
 
-    function closeQuiz() {
+    function closeQuiz(fromPopstate) {
         clearQuizTimers();
         if (quizLevelKey && quizIdx < quizQueue.length && !quizSummaryArea.hidden === false) {
             saveSessionState(quizUnitId, quizLevelKey);
         }
         quizOverlay.hidden = true;
+        if (!fromPopstate && quizHistoryPushed) {
+            quizHistoryPushed = false;
+            try { history.back(); } catch (e) {}
+        }
         renderUnitList();
     }
 
     function renderQuizQuestion() {
+        if (!quizQueue[quizIdx]) return;
+        // Freshly scramble options every single time a question is displayed (including retries)
+        quizQueue[quizIdx] = scrambleQuestionOptions(quizQueue[quizIdx]);
         var item = quizQueue[quizIdx];
-        if (!item) return;
         quizLocked = false;
 
         if (quizUnitId === 'lightning' || quizUnitId === 'survival') {

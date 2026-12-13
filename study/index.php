@@ -91,35 +91,11 @@ $v = urlencode(WOODSON_VERSION);
                         <button type="button" class="btn-cta btn-cta-secondary" id="startBookPointsQuizBtn">
                             &#128214; Book Blitz
                         </button>
-                        <button type="button" class="btn-cta btn-cta-secondary" id="openBooksGuideBtn">
-                            &#128218; 66 Books Guide
-                        </button>
                     </div>
                 </div>
 
                 <div class="section-label">Game Categories</div>
                 <div class="unit-list" id="unitList"></div>
-
-                <!-- Collapsible 66 Books Reference inside Play -->
-                <div class="books-guide-drawer" id="booksGuideDrawer" hidden>
-                    <div class="books-guide-head">
-                        <div>
-                            <span class="banner-eyebrow" style="margin-bottom:0.15rem;">66 Books Reference</span>
-                            <h2 class="section-hero-title" style="margin:0;">Browse All 66 Books</h2>
-                        </div>
-                        <button type="button" class="quiz-close-btn" id="closeBooksGuideBtn" aria-label="Close 66 Books Guide">&times;</button>
-                    </div>
-                    <div class="explorer-toolbar" style="margin-top:0.75rem;">
-                        <input type="search" id="bookSearchInput" class="search-input" placeholder="Search all 66 books (e.g. Ruth, Romans, Jonah)...">
-                        <div class="filter-pills" id="bookFilterPills">
-                            <button type="button" class="filter-pill is-active" data-filter="all">All (66)</button>
-                            <button type="button" class="filter-pill" data-filter="OT">Old Test. (39)</button>
-                            <button type="button" class="filter-pill" data-filter="NT">New Test. (27)</button>
-                            <button type="button" class="filter-pill" data-filter="studied">Studied (<span id="booksStudiedCount">0</span>)</button>
-                        </div>
-                    </div>
-                    <div class="books-accordion" id="booksKeyPointsList"></div>
-                </div>
             </section>
 
             <!-- TAB 3: CHARACTERS OF THE BIBLE -->

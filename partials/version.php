@@ -2,5 +2,5 @@
 // Site build version: commit date (YYYY.MM.DD) + simple build number.
 // Updating this value automatically busts CSS/JS browser caches across the site.
 if (!defined('WOODSON_VERSION')) {
-    define('WOODSON_VERSION', '2026.12.12.5');
+    define('WOODSON_VERSION', '2026.12.12.6');
 }
