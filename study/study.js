@@ -163,6 +163,38 @@
         { key: 'hard', label: 'Hard', tier: 3 },
         { key: 'expert', label: 'Expert', tier: 4 }
     ];
+    var PACK_SIZE = 15;
+
+    function getLevelPoolForUnit(unitId, levelKey) {
+        var lvlObj = DIFFICULTY_LEVELS.filter(function (l) { return l.key === levelKey; })[0];
+        var tier = lvlObj ? lvlObj.tier : 1;
+        if (unitId === 'bookpoints') {
+            var allBooks = EXTRA.booksKeyPoints || [];
+            if (tier === 1) return allBooks;
+            if (tier === 2) return allBooks.filter(function (b) { return COMMON_BOOKS.indexOf(b.book) !== -1; });
+            return allBooks.filter(function (b) { return COMMON_BOOKS.indexOf(b.book) === -1; });
+        }
+        var catPool = ALL_QUESTIONS.filter(function (q) { return q.cat === unitId; });
+        var tierPool = catPool.filter(function (q) { return (q.tier || 2) === tier; });
+        return tierPool.length > 0 ? tierPool : catPool;
+    }
+
+    function getPackCountForLevel(unitId, levelKey) {
+        var pool = getLevelPoolForUnit(unitId, levelKey);
+        return Math.max(1, Math.ceil(pool.length / PACK_SIZE));
+    }
+
+    function isPackCompleted(unitId, levelKey, packIdx) {
+        return progress.completedUnits.indexOf(unitId + '_' + levelKey + '_p' + (packIdx + 1)) !== -1;
+    }
+
+    function getNextPackIndex(unitId, levelKey) {
+        var totalPacks = getPackCountForLevel(unitId, levelKey);
+        for (var i = 0; i < totalPacks; i++) {
+            if (!isPackCompleted(unitId, levelKey, i)) return i;
+        }
+        return 0;
+    }
 
     var UNIT_META = [
         { id: 'bookpoints', icon: '&#128218;', title: '66 Books of the Bible', desc: 'OT/NT, sections, book order, topics, authors & deep details' },
@@ -802,14 +834,19 @@
                 var done = isLevelCompleted(u.id, lvl.key);
                 var unlocked = isLevelUnlocked(u.id, idx);
                 if (unlocked) currentUnlockedKey = lvl.key;
-                var savedSess = unlocked ? getSavedSession(u.id, lvl.key) : null;
+                var totalPacks = getPackCountForLevel(u.id, lvl.key);
+                var nextPack = getNextPackIndex(u.id, lvl.key);
+                var sessionKey = lvl.key + '_p' + (nextPack + 1);
+                var savedSess = unlocked ? getSavedSession(u.id, sessionKey) : null;
                 var lBtn = document.createElement('button');
                 lBtn.type = 'button';
                 lBtn.className = 'unit-level-btn' + (done ? ' is-done' : (unlocked ? ' is-unlocked' : ' is-locked'));
                 lBtn.disabled = !unlocked;
                 if (savedSess) {
-                    lBtn.innerHTML = '<span class="lvl-name">&#9654; ' + lvl.label + '</span><span class="lvl-prog">' + savedSess.score + '/' + savedSess.initialTotal + '</span>';
-                    lBtn.title = 'Resume where you left off (' + savedSess.score + ' of ' + savedSess.initialTotal + ' mastered)';
+                    lBtn.innerHTML = '<span class="lvl-name">&#9654; ' + lvl.label + '</span><span class="lvl-prog">P' + (nextPack + 1) + ' ' + savedSess.score + '/' + savedSess.initialTotal + '</span>';
+                    lBtn.title = 'Resume Pack ' + (nextPack + 1) + ' of ' + totalPacks;
+                } else if (!done && unlocked && totalPacks > 1) {
+                    lBtn.innerHTML = '<span class="lvl-name">' + lvl.label + '</span><span class="lvl-prog">Pack ' + (nextPack + 1) + '/' + totalPacks + '</span>';
                 } else {
                     lBtn.innerHTML = '<span class="lvl-name">' + (done ? '&#10003; ' : (unlocked ? '' : '&#128274; ')) + lvl.label + '</span>';
                 }
@@ -1307,6 +1344,8 @@
     var quizHearts = 3;
     var quizHeartsPill = document.getElementById('quizHeartsPill');
     var quizLevelKey = '';
+    var quizPackIdx = 0;
+    var quizTotalPacks = 1;
     var quizHintBtn = document.getElementById('quizHintBtn');
     var quizHintBox = document.getElementById('quizHintBox');
 
@@ -1489,14 +1528,18 @@
         quizUnitId = unitId;
         quizLevelKey = levelKey || '';
         var lvlObj = DIFFICULTY_LEVELS.filter(function (l) { return l.key === quizLevelKey; })[0] || null;
-        quizUnitTitle = (title || 'Bible Basics') + (lvlObj ? (' · ' + lvlObj.label) : '');
+        quizTotalPacks = lvlObj ? getPackCountForLevel(unitId, quizLevelKey) : 1;
+        quizPackIdx = lvlObj ? getNextPackIndex(unitId, quizLevelKey) : 0;
+        var sessionLevelKey = lvlObj ? (quizLevelKey + '_p' + (quizPackIdx + 1)) : '';
+        var packSuffix = (lvlObj && quizTotalPacks > 1) ? (' · Pack ' + (quizPackIdx + 1) + '/' + quizTotalPacks) : '';
+        quizUnitTitle = (title || 'Bible Basics') + (lvlObj ? (' · ' + lvlObj.label) : '') + packSuffix;
 
-        if (forceRestart && quizLevelKey) {
-            clearSessionState(unitId, quizLevelKey);
+        if (forceRestart && sessionLevelKey) {
+            clearSessionState(unitId, sessionLevelKey);
         }
 
-        // Resume saved in-progress session if one exists for this category + level
-        var resumed = (!forceRestart && quizLevelKey) ? getSavedSession(unitId, quizLevelKey) : null;
+        // Resume saved in-progress session if one exists for this category + level + pack
+        var resumed = (!forceRestart && sessionLevelKey) ? getSavedSession(unitId, sessionLevelKey) : null;
         if (resumed) {
             quizQueue = resumed.queue;
             quizIdx = resumed.idx;
@@ -1519,8 +1562,13 @@
         }
 
         if (unitId === 'bookpoints') {
-            // Use ALL available books in the selected tier (66 for Easy, 25 common for Medium, 41 obscure for Hard/Expert)
-            quizQueue = generateBookKeyPointsQuiz(lvlObj ? 0 : 10, lvlObj ? lvlObj.tier : 1);
+            var allBookQs = generateBookKeyPointsQuiz(0, lvlObj ? lvlObj.tier : 1);
+            if (lvlObj) {
+                var startB = quizPackIdx * PACK_SIZE;
+                quizQueue = allBookQs.slice(startB, startB + PACK_SIZE);
+            } else {
+                quizQueue = allBookQs.slice(0, 10);
+            }
         } else if (unitId === 'lightning') {
             quizQueue = shuffle(ALL_QUESTIONS).slice(0, 40);
         } else if (unitId === 'survival') {
@@ -1545,20 +1593,12 @@
                 return Object.assign({}, q, { tier: autoTier });
             });
             if (lvlObj) {
-                // Prioritize unseen questions at the selected difficulty level, then nearest tiers
-                var targetTier = lvlObj.tier;
-                var seenMap = {};
-                (progress.answeredCorrectIds || []).forEach(function (id) { seenMap[id] = true; });
-                var ordered = tieredPool.slice().sort(function (a, b) {
-                    var aSeen = (a.id && seenMap[a.id]) ? 1 : 0;
-                    var bSeen = (b.id && seenMap[b.id]) ? 1 : 0;
-                    if (aSeen !== bSeen) return aSeen - bSeen;
-                    var da = Math.abs((a.tier || 1) - targetTier);
-                    var db = Math.abs((b.tier || 1) - targetTier);
-                    if (da !== db) return da - db;
-                    return Math.random() - 0.5;
-                });
-                quizQueue = shuffle(ordered.slice(0, count));
+                // Slice into bite-sized Packs of at most PACK_SIZE (15) questions per level
+                var exactTierPool = tieredPool.filter(function (q) { return (q.tier || 2) === lvlObj.tier; });
+                var levelPool = exactTierPool.length > 0 ? exactTierPool : tieredPool;
+                var startIdx = quizPackIdx * PACK_SIZE;
+                var packSlice = levelPool.slice(startIdx, startIdx + PACK_SIZE);
+                quizQueue = shuffle(packSlice);
             } else {
                 // Quick Mix adapts to the user's current level/progress (Easy -> Medium -> Hard -> Expert)
                 var playerLv = getLevelInfo(progress.xp).level;
@@ -1624,7 +1664,7 @@
     function closeQuiz(fromPopstate) {
         clearQuizTimers();
         if (quizLevelKey && quizIdx < quizQueue.length && !quizSummaryArea.hidden === false) {
-            saveSessionState(quizUnitId, quizLevelKey);
+            saveSessionState(quizUnitId, quizLevelKey + '_p' + (quizPackIdx + 1));
         }
         quizOverlay.hidden = true;
         if (!fromPopstate && quizHistoryPushed) {
@@ -1801,11 +1841,25 @@
                 progress.completedUnits.push(quizUnitId);
             }
             if (quizLevelKey) {
-                var lvlTag = quizUnitId + '_' + quizLevelKey;
-                if (progress.completedUnits.indexOf(lvlTag) === -1) {
-                    progress.completedUnits.push(lvlTag);
+                var packTag = quizUnitId + '_' + quizLevelKey + '_p' + (quizPackIdx + 1);
+                if (progress.completedUnits.indexOf(packTag) === -1) {
+                    progress.completedUnits.push(packTag);
                 }
-                clearSessionState(quizUnitId, quizLevelKey);
+                clearSessionState(quizUnitId, quizLevelKey + '_p' + (quizPackIdx + 1));
+                // Unlock the next difficulty level once ALL packs in this level are completed
+                var allPacksDone = true;
+                for (var pi = 0; pi < quizTotalPacks; pi++) {
+                    if (!isPackCompleted(quizUnitId, quizLevelKey, pi)) {
+                        allPacksDone = false;
+                        break;
+                    }
+                }
+                if (allPacksDone) {
+                    var lvlTag = quizUnitId + '_' + quizLevelKey;
+                    if (progress.completedUnits.indexOf(lvlTag) === -1) {
+                        progress.completedUnits.push(lvlTag);
+                    }
+                }
             }
         }
         if (quizUnitId === 'all' || quizUnitId === 'lightning' || quizUnitId === 'survival' || quizUnitId === 'daily' || quizUnitId === 'bookpoints') {
@@ -1862,7 +1916,7 @@
         }
         if (quizIdx + 1 < quizQueue.length) {
             quizIdx += 1;
-            if (quizLevelKey) saveSessionState(quizUnitId, quizLevelKey);
+            if (quizLevelKey) saveSessionState(quizUnitId, quizLevelKey + '_p' + (quizPackIdx + 1));
             renderQuizQuestion();
         } else {
             showQuizSummary();
