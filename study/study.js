@@ -968,8 +968,14 @@
             };
         });
         // Also include all 66 Books as study items across Easy/Medium/Hard/Expert
+        var studyCommonBooks = [
+            'Genesis', 'Exodus', 'Ruth', '1 Samuel', '2 Samuel', 'Esther', 'Job',
+            'Psalms', 'Proverbs', 'Ecclesiastes', 'Isaiah', 'Daniel', 'Jonah',
+            'Matthew', 'Mark', 'Luke', 'John', 'Acts', 'Romans', '1 Corinthians',
+            'Ephesians', 'Philippians', 'Hebrews', 'James', 'Revelation'
+        ];
         (EXTRA.booksKeyPoints || []).forEach(function (b, idx) {
-            var isCommon = COMMON_BOOKS.indexOf(b.book) !== -1;
+            var isCommon = studyCommonBooks.indexOf(b.book) !== -1;
             var bookTier = isCommon ? (idx % 2 === 0 ? 1 : 2) : (idx % 2 === 0 ? 3 : 4);
             items.push({
                 id: 'st_book_' + b.book.replace(/\s+/g, '_'),
