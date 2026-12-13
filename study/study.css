@@ -2599,3 +2599,73 @@ html, body {
     background: var(--green);
     opacity: 1;
 }
+
+
+/* ==========================================================================
+   DAILY STUDY REMINDER CARD (ME / PROFILE TAB)
+   ========================================================================== */
+.reminder-card {
+    background: var(--surface);
+    border: 1.5px solid var(--rule);
+    border-radius: var(--radius-md);
+    padding: 1rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.reminder-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--ink);
+}
+
+.reminder-sub {
+    margin: 0.2rem 0 0;
+    font-size: 0.84rem;
+    color: var(--ink-soft);
+}
+
+.reminder-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.reminder-time-wrap {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--ink);
+}
+
+.reminder-time-wrap input[type="time"] {
+    padding: 0.45rem 0.65rem;
+    border-radius: 10px;
+    border: 1.5px solid var(--rule);
+    background: var(--bg-app);
+    color: var(--ink);
+    font: inherit;
+    font-weight: 700;
+}
+
+.reminder-btn-row {
+    display: flex;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+}
+
+.reminder-btn-row .btn-cta {
+    flex: 1 1 140px;
+}
+
+.reminder-status {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--ink-soft);
+}

@@ -3,7 +3,7 @@
  * Network-first strategy so deployed updates always appear immediately,
  * with cache fallback for offline resilience. Never caches /study/api.php.
  */
-const CACHE_NAME = 'woodson-pwa-v2026-12-11-11';
+const CACHE_NAME = 'woodson-pwa-v2026-12-13-1';
 const PRECACHE_URLS = [
     '/',
     '/study/',
@@ -47,5 +47,22 @@ self.addEventListener('fetch', (event) => {
                 return res;
             })
             .catch(() => caches.match(req).then((cached) => cached || caches.match('/')))
+    );
+});
+
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const targetUrl = (event.notification && event.notification.data && event.notification.data.url) || '/study/';
+    event.waitUntil(
+        clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+            for (const client of windowClients) {
+                if (client.url.includes('/study') && 'focus' in client) {
+                    return client.focus();
+                }
+            }
+            if (clients.openWindow) {
+                return clients.openWindow(targetUrl);
+            }
+        })
     );
 });

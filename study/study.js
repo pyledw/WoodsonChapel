@@ -27,6 +27,7 @@
     var STORAGE_GUEST_NAME = 'woodson_study_guest_name_v1';
     var STORAGE_SESSIONS = 'woodson_study_sessions_v1';
     var STORAGE_DAILY_DONE = 'woodson_study_daily_done_v1';
+    var STORAGE_REMINDER = 'woodson_study_reminder_v1';
 
     function getTodayDateKey() {
         var d = new Date();
@@ -2045,8 +2046,170 @@
     });
     if (sorterRestartBtn) sorterRestartBtn.addEventListener('click', startSorterRound);
 
+    // =========================================================================
+    // DAILY STUDY REMINDER NOTIFICATIONS
+    // =========================================================================
+    function loadReminderConfig() {
+        try {
+            var raw = localStorage.getItem(STORAGE_REMINDER);
+            if (!raw) return { enabled: false, time: '19:00', lastNotifiedDate: '' };
+            var parsed = JSON.parse(raw);
+            return Object.assign({ enabled: false, time: '19:00', lastNotifiedDate: '' }, parsed || {});
+        } catch (e) {
+            return { enabled: false, time: '19:00', lastNotifiedDate: '' };
+        }
+    }
+
+    function saveReminderConfig(cfg) {
+        try { localStorage.setItem(STORAGE_REMINDER, JSON.stringify(cfg)); } catch (e) {}
+    }
+
+    function formatReminderTime(hhmm) {
+        var parts = (hhmm || '19:00').split(':');
+        var h = parseInt(parts[0], 10);
+        var m = parts[1] || '00';
+        var ampm = h >= 12 ? 'PM' : 'AM';
+        var h12 = h % 12 || 12;
+        return h12 + ':' + m + ' ' + ampm;
+    }
+
+    function showStudyNotification(title, body) {
+        var opts = {
+            body: body,
+            icon: '/assets/img/pwa-192.png',
+            badge: '/assets/img/favicon-32.png',
+            tag: 'woodson-daily-study',
+            data: { url: '/study/' }
+        };
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.ready.then(function (reg) {
+                if (reg && reg.showNotification) {
+                    reg.showNotification(title, opts);
+                } else if ('Notification' in window && Notification.permission === 'granted') {
+                    new Notification(title, opts);
+                }
+            }).catch(function () {
+                if ('Notification' in window && Notification.permission === 'granted') {
+                    new Notification(title, opts);
+                }
+            });
+        } else if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification(title, opts);
+        }
+    }
+
+    function initStudyReminders() {
+        var timeInput = document.getElementById('reminderTimeInput');
+        var toggleBtn = document.getElementById('reminderToggleBtn');
+        var testBtn = document.getElementById('reminderTestBtn');
+        var statusEl = document.getElementById('reminderStatusText');
+        if (!timeInput || !toggleBtn || !statusEl) return;
+
+        var supported = ('Notification' in window);
+        var cfg = loadReminderConfig();
+        timeInput.value = cfg.time || '19:00';
+
+        function renderReminderUI() {
+            cfg = loadReminderConfig();
+            if (!supported) {
+                toggleBtn.disabled = true;
+                toggleBtn.textContent = 'Not Supported';
+                if (testBtn) testBtn.hidden = true;
+                statusEl.textContent = 'Notifications require a compatible browser (on iPhone/iPad, install the app to your Home Screen first).';
+                return;
+            }
+            if (Notification.permission === 'denied') {
+                toggleBtn.textContent = 'Blocked in Browser';
+                toggleBtn.disabled = true;
+                if (testBtn) testBtn.hidden = true;
+                statusEl.textContent = 'Notifications are blocked in your browser settings. Enable them for this site to use daily reminders.';
+                return;
+            }
+            toggleBtn.disabled = false;
+            if (cfg.enabled && Notification.permission === 'granted') {
+                toggleBtn.textContent = 'Disable Reminder';
+                toggleBtn.className = 'btn-cta btn-cta-secondary';
+                if (testBtn) testBtn.hidden = false;
+                statusEl.textContent = 'Active — daily reminder set for ' + formatReminderTime(cfg.time) + '.';
+            } else {
+                toggleBtn.textContent = 'Enable Reminder';
+                toggleBtn.className = 'btn-cta btn-cta-primary';
+                if (testBtn) testBtn.hidden = true;
+                statusEl.textContent = 'Reminders are currently off.';
+            }
+        }
+
+        function checkDueReminder() {
+            var c = loadReminderConfig();
+            if (!c.enabled || !supported || Notification.permission !== 'granted') return;
+            var today = getTodayDateKey();
+            if (c.lastNotifiedDate === today) return;
+            var now = new Date();
+            var parts = (c.time || '19:00').split(':');
+            var targetMins = parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
+            var nowMins = now.getHours() * 60 + now.getMinutes();
+            if (nowMins >= targetMins) {
+                c.lastNotifiedDate = today;
+                saveReminderConfig(c);
+                showStudyNotification(
+                    'Time for Bible Basics!',
+                    'Take a few minutes to study Scripture and keep your streak going.'
+                );
+            }
+        }
+
+        timeInput.addEventListener('change', function () {
+            var c = loadReminderConfig();
+            c.time = timeInput.value || '19:00';
+            saveReminderConfig(c);
+            renderReminderUI();
+        });
+
+        toggleBtn.addEventListener('click', function () {
+            if (!supported) return;
+            var c = loadReminderConfig();
+            if (c.enabled && Notification.permission === 'granted') {
+                c.enabled = false;
+                saveReminderConfig(c);
+                renderReminderUI();
+                return;
+            }
+            Notification.requestPermission().then(function (perm) {
+                if (perm === 'granted') {
+                    c.enabled = true;
+                    c.time = timeInput.value || '19:00';
+                    saveReminderConfig(c);
+                    renderReminderUI();
+                    showStudyNotification(
+                        'Daily Study Reminder Enabled',
+                        'We’ll remind you daily around ' + formatReminderTime(c.time) + ' to study Scripture!'
+                    );
+                } else {
+                    renderReminderUI();
+                }
+            });
+        });
+
+        if (testBtn) {
+            testBtn.addEventListener('click', function () {
+                showStudyNotification(
+                    'Bible Basics Study Reminder',
+                    'Your daily study notifications are working! Tap to jump into /study.'
+                );
+            });
+        }
+
+        renderReminderUI();
+        checkDueReminder();
+        setInterval(checkDueReminder, 30000);
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden) checkDueReminder();
+        });
+    }
+
     // --- Init ---
     initStudyControls();
+    initStudyReminders();
     startSorterRound();
     renderCharacters();
     renderAllProgress();

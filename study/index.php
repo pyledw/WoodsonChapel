@@ -213,6 +213,27 @@ $v = urlencode(WOODSON_VERSION);
                         <span class="badge-desc">10+ books studied/sorted</span>
                     </div>
                 </div>
+
+                <div class="section-label" style="margin-top:1.25rem;">Daily Study Reminder</div>
+                <div class="reminder-card" id="studyReminderCard">
+                    <div class="reminder-head">
+                        <div>
+                            <h3 class="reminder-title">&#128276; Daily Study Notification</h3>
+                            <p class="reminder-sub">Pick a daily time to get a friendly reminder to study Scripture.</p>
+                        </div>
+                    </div>
+                    <div class="reminder-controls">
+                        <label class="reminder-time-wrap" for="reminderTimeInput">
+                            <span>Reminder Time</span>
+                            <input type="time" id="reminderTimeInput" value="19:00">
+                        </label>
+                        <div class="reminder-btn-row">
+                            <button type="button" class="btn-cta btn-cta-primary" id="reminderToggleBtn">Enable Reminder</button>
+                            <button type="button" class="btn-cta btn-cta-secondary" id="reminderTestBtn" hidden>Send Test</button>
+                        </div>
+                    </div>
+                    <p class="reminder-status" id="reminderStatusText">Reminders are currently off.</p>
+                </div>
             </section>
         </main>
 
