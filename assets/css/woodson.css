@@ -1594,3 +1594,57 @@ iframe {
         align-items: flex-start;
     }
 }
+
+
+/* ==========================================================================
+   MOBILE HEADER LOGO & LANGUAGE SWITCHER NON-OVERLAP FIX
+   ========================================================================== */
+@media (max-width: 780px) {
+    .site-header .header-inner {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 0.5rem !important;
+    }
+
+    .site-header .brand-logo {
+        flex: 1 1 0 !important;
+        min-width: 0 !important;
+        overflow: hidden !important;
+    }
+
+    .site-header .brand-logo img {
+        max-width: 100% !important;
+        width: auto !important;
+        height: auto !important;
+        max-height: 26px !important;
+        object-fit: contain;
+    }
+
+    .site-header .header-actions {
+        position: static !important;
+        flex-shrink: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 0.35rem !important;
+    }
+
+    .site-header .lang-switch {
+        padding: 0.12rem !important;
+        gap: 0.1rem !important;
+        flex-shrink: 0;
+    }
+
+    .site-header .lang-btn {
+        padding: 0.22rem 0.35rem !important;
+        font-size: 0.72rem !important;
+        gap: 0.2rem !important;
+    }
+
+    .site-header .menu-toggle {
+        padding: 0.4rem 0.58rem !important;
+        font-size: 0.84rem !important;
+    }
+}
