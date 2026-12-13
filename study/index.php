@@ -371,6 +371,12 @@ $v = urlencode(WOODSON_VERSION);
     <script src="study-expanded-pack.js?v=<?= $v ?>"></script>
     <script src="study-hard-expert-pack.js?v=<?= $v ?>"></script>
     <script src="study-tiered-pack.js?v=<?= $v ?>"></script>
+    <script src="packs/pack-ot-judges-prophets.js?v=<?= $v ?>"></script>
+    <script src="packs/pack-jesus-miracles-covenants.js?v=<?= $v ?>"></script>
+    <script src="packs/pack-church-paul-revelation.js?v=<?= $v ?>"></script>
+    <script src="packs/pack-women-wisdom-geography.js?v=<?= $v ?>"></script>
+    <script src="packs/pack-lesser-characters-verses.js?v=<?= $v ?>"></script>
+    <script src="packs/pack-worship-pillars-books.js?v=<?= $v ?>"></script>
     <script src="study.js?v=<?= $v ?>"></script>
     <script src="../assets/js/pwa-install.js?v=<?= $v ?>" defer></script>
     <script>

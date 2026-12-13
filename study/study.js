@@ -15,6 +15,12 @@
     var EXPANDED = window.WOODSON_STUDY_EXPANDED || { questions: [] };
     var HARD_EXPERT = window.WOODSON_STUDY_HARD_EXPERT || { questions: [] };
     var TIERED = window.WOODSON_STUDY_TIERED || { questions: [] };
+    var PACK1 = window.WOODSON_PACK_1 || { questions: [] };
+    var PACK2 = window.WOODSON_PACK_2 || { questions: [] };
+    var PACK3 = window.WOODSON_PACK_3 || { questions: [] };
+    var PACK4 = window.WOODSON_PACK_4 || { questions: [] };
+    var PACK5 = window.WOODSON_PACK_5 || { questions: [] };
+    var PACK6 = window.WOODSON_PACK_6 || { questions: [] };
     if (!DATA || !EXTRA) return;
 
     var STORAGE_PROG = 'woodson_study_guest_progress_v3';
@@ -137,7 +143,13 @@
         PACK.questions || [],
         EXPANDED.questions || [],
         HARD_EXPERT.questions || [],
-        TIERED.questions || []
+        TIERED.questions || [],
+        PACK1.questions || [],
+        PACK2.questions || [],
+        PACK3.questions || [],
+        PACK4.questions || [],
+        PACK5.questions || [],
+        PACK6.questions || []
     );
 
     // Keep each question's genuine difficulty tier (only assign default Medium=2 if untagged)
