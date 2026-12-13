@@ -370,6 +370,7 @@ $v = urlencode(WOODSON_VERSION);
     <script src="study-library-pack.js?v=<?= $v ?>"></script>
     <script src="study-expanded-pack.js?v=<?= $v ?>"></script>
     <script src="study-hard-expert-pack.js?v=<?= $v ?>"></script>
+    <script src="study-tiered-pack.js?v=<?= $v ?>"></script>
     <script src="study.js?v=<?= $v ?>"></script>
     <script src="../assets/js/pwa-install.js?v=<?= $v ?>" defer></script>
     <script>

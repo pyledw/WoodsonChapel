@@ -14,6 +14,7 @@
     var PACK = window.WOODSON_STUDY_PACK || { questions: [] };
     var EXPANDED = window.WOODSON_STUDY_EXPANDED || { questions: [] };
     var HARD_EXPERT = window.WOODSON_STUDY_HARD_EXPERT || { questions: [] };
+    var TIERED = window.WOODSON_STUDY_TIERED || { questions: [] };
     if (!DATA || !EXTRA) return;
 
     var STORAGE_PROG = 'woodson_study_guest_progress_v3';
@@ -135,29 +136,14 @@
         EXPERT.questions || [],
         PACK.questions || [],
         EXPANDED.questions || [],
-        HARD_EXPERT.questions || []
+        HARD_EXPERT.questions || [],
+        TIERED.questions || []
     );
 
-    // Balance every category into an even ~25% Easy / 25% Medium / 25% Hard / 25% Expert split
-    // while keeping explicitly tagged Hard (3) and Expert (4) questions in the upper tiers.
-    (function balanceCategoryTiers() {
-        var byCat = {};
-        ALL_QUESTIONS.forEach(function (q) {
-            var c = q.cat || 'all';
-            if (!byCat[c]) byCat[c] = [];
-            byCat[c].push(q);
-        });
-        Object.keys(byCat).forEach(function (c) {
-            var arr = byCat[c];
-            // Sort by existing tier (lowest first) so hardest questions naturally land in Hard/Expert
-            arr.sort(function (a, b) { return (a.tier || 2) - (b.tier || 2); });
-            var n = arr.length;
-            arr.forEach(function (q, i) {
-                var pct = i / Math.max(1, n);
-                q.tier = pct < 0.25 ? 1 : (pct < 0.5 ? 2 : (pct < 0.75 ? 3 : 4));
-            });
-        });
-    })();
+    // Keep each question's genuine difficulty tier (only assign default Medium=2 if untagged)
+    ALL_QUESTIONS.forEach(function (q) {
+        if (!q.tier) q.tier = 2;
+    });
 
     var DIFFICULTY_LEVELS = [
         { key: 'easy', label: 'Easy', tier: 1 },
@@ -988,20 +974,51 @@
                 note: (q.explain && q.explain.en) ? q.explain.en : ''
             };
         });
-        // Also include all 66 Books evenly across Easy / Medium / Hard / Expert (~25% each)
-        var allBooks = EXTRA.booksKeyPoints || [];
-        allBooks.forEach(function (b, idx) {
-            var pct = idx / Math.max(1, allBooks.length);
-            var bookTier = pct < 0.25 ? 1 : (pct < 0.5 ? 2 : (pct < 0.75 ? 3 : 4));
+        // 66 Books Study items match the exact 66-Books game structure:
+        // Easy (1) = OT vs NT for all 66 books; Medium (2) = Topical for 25 common books;
+        // Hard (3) & Expert (4) = Summary/details for the 41 more obscure books.
+        var studyCommon = [
+            'Genesis', 'Exodus', 'Ruth', '1 Samuel', '2 Samuel', 'Esther', 'Job',
+            'Psalms', 'Proverbs', 'Ecclesiastes', 'Isaiah', 'Daniel', 'Jonah',
+            'Matthew', 'Mark', 'Luke', 'John', 'Acts', 'Romans', '1 Corinthians',
+            'Ephesians', 'Philippians', 'Hebrews', 'James', 'Revelation'
+        ];
+        (EXTRA.booksKeyPoints || []).forEach(function (b, idx) {
+            var testLabel = b.t === 'OT' ? 'Old Testament' : 'New Testament';
+            // Easy (1): OT vs NT classification
             items.push({
-                id: 'st_book_' + b.book.replace(/\s+/g, '_'),
+                id: 'st_book_easy_' + b.book.replace(/\s+/g, '_'),
                 cat: 'bookpoints',
-                tier: bookTier,
-                topic: b.book + ' (' + (b.t === 'OT' ? 'Old Testament' : 'New Testament') + ' · ' + b.sec + ')',
-                answer: b.theme,
+                tier: 1,
+                topic: b.book + ' — Which Testament?',
+                answer: testLabel + ' (' + b.sec + ')',
                 ref: b.book + ' (' + b.keyVerse + ')',
-                note: (b.keyPoints || []).join(' ')
+                note: b.book + ' is part of the ' + testLabel + ' in the ' + b.sec + ' division.'
             });
+            var isCommon = studyCommon.indexOf(b.book) !== -1;
+            if (isCommon) {
+                // Medium (2): Common books topical summary
+                items.push({
+                    id: 'st_book_med_' + b.book.replace(/\s+/g, '_'),
+                    cat: 'bookpoints',
+                    tier: 2,
+                    topic: b.book + ' — Main Topic & Focus',
+                    answer: b.theme,
+                    ref: b.book + ' (' + b.keyVerse + ')',
+                    note: (b.keyPoints || []).join(' ')
+                });
+            } else {
+                // Hard (3) & Expert (4): Obscure books summary & deep details
+                items.push({
+                    id: 'st_book_deep_' + b.book.replace(/\s+/g, '_'),
+                    cat: 'bookpoints',
+                    tier: (idx % 2 === 0) ? 3 : 4,
+                    topic: b.book + ' (' + b.sec + ') — Summary & Key Details',
+                    answer: b.theme + (b.author ? (' · Author: ' + b.author) : ''),
+                    ref: b.book + ' (' + b.keyVerse + ')',
+                    note: (b.keyPoints || []).join(' ')
+                });
+            }
         });
         return items;
     }
