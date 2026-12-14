@@ -21,6 +21,9 @@
     var PACK4 = window.WOODSON_PACK_4 || { questions: [] };
     var PACK5 = window.WOODSON_PACK_5 || { questions: [] };
     var PACK6 = window.WOODSON_PACK_6 || { questions: [] };
+    var PACK7 = window.WOODSON_PACK_7 || { questions: [] };
+    var PACK8 = window.WOODSON_PACK_8 || { questions: [] };
+    var PACK9 = window.WOODSON_PACK_9 || { questions: [] };
     if (!DATA || !EXTRA) return;
 
     var STORAGE_PROG = 'woodson_study_guest_progress_v3';
@@ -237,8 +240,33 @@
         PACK3.questions || [],
         PACK4.questions || [],
         PACK5.questions || [],
-        PACK6.questions || []
+        PACK6.questions || [],
+        PACK7.questions || [],
+        PACK8.questions || [],
+        PACK9.questions || []
     );
+
+    // Filter out unrealistic same-book Chapter:Verse guessing questions and deduplicate prompts
+    (function filterAndCleanQuestions() {
+        var seenPrompts = {};
+        ALL_QUESTIONS = ALL_QUESTIONS.filter(function (q) {
+            if (!q || !q.q || !q.q.en) return false;
+            var norm = q.q.en.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+            if (seenPrompts[norm]) return false;
+            var opts = (q.options && Array.isArray(q.options.en)) ? q.options.en : [];
+            var verseBooks = opts.map(function (o) {
+                var m = String(o).match(/^([1-3]?\s?[A-Za-z]+)\s+\d+:\d+/);
+                return m ? m[1].trim().toLowerCase() : null;
+            }).filter(Boolean);
+            if (verseBooks.length >= 3) {
+                var uniq = {};
+                verseBooks.forEach(function (b) { uniq[b] = true; });
+                if (Object.keys(uniq).length === 1) return false; // Drop same-book Ch:V guessing
+            }
+            seenPrompts[norm] = true;
+            return true;
+        });
+    })();
 
     // Keep each question's genuine difficulty tier (only assign default Medium=2 if untagged)
     ALL_QUESTIONS.forEach(function (q) {
