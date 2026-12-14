@@ -1,13 +1,15 @@
 FROM php:8.2-apache
 
 # Install PHP extensions & Composer for true Web Push (VAPID / RFC 8030)
-RUN apt-get update && apt-get install -y --no-install-recommends libgmp-dev unzip \
+RUN apt-get update && apt-get install -y --no-install-recommends libgmp-dev unzip git \
     && docker-php-ext-install gmp \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+ENV COMPOSER_ALLOW_SUPERUSER=1
 RUN mkdir -p /opt/woodson-vendor \
-    && composer require minishlink/web-push --working-dir=/opt/woodson-vendor --no-interaction --no-dev --optimize-autoloader
+    && printf '{"require":{"minishlink/web-push":"^9.0"}}\n' > /opt/woodson-vendor/composer.json \
+    && composer install --working-dir=/opt/woodson-vendor --no-interaction --no-dev --prefer-dist --optimize-autoloader
 
 # Enable Apache modules needed for .htaccess routing and security headers
 RUN a2enmod rewrite headers
