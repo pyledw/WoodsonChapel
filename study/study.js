@@ -420,6 +420,9 @@
     var authTabLogin = document.getElementById('authTabLogin');
     var authTabRegister = document.getElementById('authTabRegister');
     var authDisplayNameWrap = document.getElementById('authDisplayNameWrap');
+    var authEmailWrap = document.getElementById('authEmailWrap');
+    var authEmailInput = document.getElementById('authEmail');
+    var authUsernameLabel = document.getElementById('authUsernameLabel');
     var authConfirmWrap = document.getElementById('authConfirmWrap');
     var authSubmitBtn = document.getElementById('authSubmitBtn');
     var authPasswordInput = document.getElementById('authPassword');
@@ -440,6 +443,9 @@
             authTabRegister.setAttribute('aria-selected', isRegister ? 'true' : 'false');
         }
         if (authDisplayNameWrap) authDisplayNameWrap.hidden = !isRegister;
+        if (authEmailWrap) authEmailWrap.hidden = !isRegister;
+        if (authEmailInput) authEmailInput.required = isRegister;
+        if (authUsernameLabel) authUsernameLabel.textContent = isRegister ? 'Username' : 'Email or Username';
         if (authConfirmWrap) authConfirmWrap.hidden = !isRegister;
         if (authConfirmInput) authConfirmInput.required = isRegister;
         if (authModalTitle) authModalTitle.textContent = isRegister ? 'Create Your Account' : 'Welcome to Bible Basics';
@@ -464,6 +470,7 @@
         if (errEl) errEl.hidden = true;
 
         var username = (document.getElementById('authUsername').value || '').trim();
+        var email = (document.getElementById('authEmail') ? document.getElementById('authEmail').value : '').trim();
         var displayName = (document.getElementById('authDisplayName').value || '').trim();
         var password = document.getElementById('authPassword').value || '';
         var confirmPw = document.getElementById('authConfirmPassword').value || '';
@@ -476,7 +483,7 @@
         if (authSubmitBtn) authSubmitBtn.disabled = true;
         var endpoint = authMode === 'register' ? 'api.php?action=register' : 'api.php?action=login';
         var payload = authMode === 'register'
-            ? { username: username, display_name: displayName || username, password: password, progress: progress }
+            ? { username: username, email: email, display_name: displayName || username, password: password, progress: progress }
             : { username: username, password: password };
 
         fetch(endpoint, {
@@ -2583,8 +2590,11 @@
 
                     row.innerHTML =
                         '<div class="admin-row-head">' +
-                            '<span><strong>' + escapeHtml(u.displayName) + '</strong> <small style="color:var(--ink-soft);">@' + escapeHtml(u.username) + '</small></span>' +
-                            (u.isAdmin ? '<span class="pill-tag">Admin</span>' : '<button type="button" class="admin-mini-btn is-danger" data-del="1">Delete User</button>') +
+                            '<span><strong>' + escapeHtml(u.displayName) + '</strong> <small style="color:var(--ink-soft);">@' + escapeHtml(u.username) + (u.email ? (' · ' + escapeHtml(u.email)) : '') + '</small></span>' +
+                            '<div style="display:flex; gap:0.35rem; align-items:center;">' +
+                                '<button type="button" class="admin-mini-btn" data-toggle-admin="1">' + (u.isAdmin ? '&#9733; Admin' : '+ Make Admin') + '</button>' +
+                                (u.isAdmin ? '' : '<button type="button" class="admin-mini-btn is-danger" data-del="1">Delete</button>') +
+                            '</div>' +
                         '</div>' +
                         '<div class="admin-row-controls">' +
                             '<label style="font-size:0.78rem; font-weight:700;">XP:</label>' +
@@ -2592,6 +2602,25 @@
                             '<button type="button" class="admin-mini-btn" data-save-xp="1">Save XP</button>' +
                             groupChecks +
                         '</div>';
+
+                    var adminToggleBtn = row.querySelector('[data-toggle-admin]');
+                    if (adminToggleBtn) {
+                        adminToggleBtn.addEventListener('click', function () {
+                            fetch('api.php?action=admin_toggle_admin', {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ user_id: u.id, is_admin: !u.isAdmin })
+                            }).then(function (r) { return r.json(); }).then(function (out) {
+                                if (out && out.ok) {
+                                    setAdminStatus((out.is_admin ? 'Granted' : 'Removed') + ' Admin for ' + u.displayName + '.');
+                                    loadAdminOverview();
+                                } else {
+                                    setAdminStatus((out && out.error) || 'Could not update admin status.');
+                                }
+                            });
+                        });
+                    }
 
                     var saveXpBtn = row.querySelector('[data-save-xp]');
                     var xpInput = row.querySelector('.admin-xp-input');
@@ -3090,31 +3119,45 @@
                 client_id: clientId,
                 callback: function (response) {
                     if (!response || !response.credential) return;
-                    fetch('api.php?action=google_login', {
-                        method: 'POST',
-                        credentials: 'same-origin',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ credential: response.credential, progress: progress })
-                    })
-                    .then(function (r) { return r.json(); })
-                    .then(function (res) {
-                        if (!res || !res.ok) {
-                            showLoginError((res && res.error) || 'Google Sign-In failed.');
-                            return;
-                        }
-                        authUser = res.user;
-                        progress = Object.assign(defaultProgress(), res.progress || {});
-                        if (!Array.isArray(progress.completedUnits)) progress.completedUnits = [];
-                        if (!Array.isArray(progress.booksStudied)) progress.booksStudied = [];
-                        saveGuestLocal();
-                        renderAllProgress();
-                        closeLoginModal();
-                        ensurePushSubscribedOnLogin();
-                        loadMailbox();
-                    })
-                    .catch(function () {
-                        showLoginError('Connection error during Google Sign-In.');
-                    });
+                    function submitGoogle(chosenUsername) {
+                        fetch('api.php?action=google_login', {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                credential: response.credential,
+                                chosen_username: chosenUsername || '',
+                                progress: progress
+                            })
+                        })
+                        .then(function (r) { return r.json(); })
+                        .then(function (res) {
+                            if (res && res.needsUsername) {
+                                var picked = prompt(res.error || 'Choose a unique username:', res.suggestedUsername || '');
+                                if (picked && picked.trim()) {
+                                    submitGoogle(picked.trim());
+                                }
+                                return;
+                            }
+                            if (!res || !res.ok) {
+                                showLoginError((res && res.error) || 'Google Sign-In failed.');
+                                return;
+                            }
+                            authUser = res.user;
+                            progress = Object.assign(defaultProgress(), res.progress || {});
+                            if (!Array.isArray(progress.completedUnits)) progress.completedUnits = [];
+                            if (!Array.isArray(progress.booksStudied)) progress.booksStudied = [];
+                            saveGuestLocal();
+                            renderAllProgress();
+                            closeLoginModal();
+                            ensurePushSubscribedOnLogin();
+                            loadMailbox();
+                        })
+                        .catch(function () {
+                            showLoginError('Connection error during Google Sign-In.');
+                        });
+                    }
+                    submitGoogle('');
                 }
             });
             window.google.accounts.id.renderButton(wrap, {

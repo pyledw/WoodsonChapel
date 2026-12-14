@@ -74,13 +74,22 @@ function get_db(string $dbFile): PDO {
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                email TEXT NOT NULL DEFAULT "",
                 display_name TEXT NOT NULL,
                 password_hash TEXT NOT NULL,
+                is_admin INTEGER NOT NULL DEFAULT 0,
                 progress_json TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )
         ');
+        $cols = array_map(fn($c) => (string)$c['name'], $pdo->query('PRAGMA table_info(users)')->fetchAll());
+        if (!in_array('email', $cols, true)) {
+            $pdo->exec('ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ""');
+        }
+        if (!in_array('is_admin', $cols, true)) {
+            $pdo->exec('ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0');
+        }
         $pdo->exec('
             CREATE TABLE IF NOT EXISTS study_groups (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -214,7 +223,7 @@ function decode_progress(?string $json): array {
 function current_user_row(PDO $pdo): ?array {
     $uid = (int)($_SESSION['study_user_id'] ?? 0);
     if ($uid <= 0) return null;
-    $stmt = $pdo->prepare('SELECT id, username, display_name, progress_json FROM users WHERE id = ? LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, progress_json FROM users WHERE id = ? LIMIT 1');
     $stmt->execute([$uid]);
     $row = $stmt->fetch();
     return $row ?: null;
@@ -223,7 +232,8 @@ function current_user_row(PDO $pdo): ?array {
 function is_admin_row(?array $row): bool {
     if ($row === null) return false;
     $u = strtolower((string)($row['username'] ?? ''));
-    return $u === 'pyledw' || $u === 'pyledw@gmail.com';
+    $e = strtolower((string)($row['email'] ?? ''));
+    return $u === 'pyledw' || $u === 'pyledw@gmail.com' || $e === 'pyledw@gmail.com' || (int)($row['is_admin'] ?? 0) === 1;
 }
 
 function get_user_groups(PDO $pdo, int $userId): array {
@@ -271,11 +281,15 @@ if ($action === 'register') {
         respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
     }
     $username = trim((string)($input['username'] ?? ''));
+    $email = strtolower(trim((string)($input['email'] ?? '')));
     $displayName = trim((string)($input['display_name'] ?? $username));
     $password = (string)($input['password'] ?? '');
 
-    if (!preg_match('/^[a-zA-Z0-9_-]{3,24}$/', $username)) {
-        respond(['ok' => false, 'error' => 'Username must be 3–24 characters (letters, numbers, _ or -).'], 400);
+    if (!preg_match('/^[a-zA-Z0-9_.\-]{3,24}$/', $username)) {
+        respond(['ok' => false, 'error' => 'Username must be 3–24 characters (letters, numbers, _, ., -).'], 400);
+    }
+    if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        respond(['ok' => false, 'error' => 'Please enter a valid email address.'], 400);
     }
     if (mb_strlen($displayName) < 1 || mb_strlen($displayName) > 40) {
         $displayName = $username;
@@ -285,10 +299,10 @@ if ($action === 'register') {
     }
 
     $pdo = get_db($dbFile);
-    $check = $pdo->prepare('SELECT id FROM users WHERE username = ? LIMIT 1');
-    $check->execute([$username]);
+    $check = $pdo->prepare('SELECT id FROM users WHERE username = ? OR (? != "" AND lower(email) = lower(?)) LIMIT 1');
+    $check->execute([$username, $email, $email]);
     if ($check->fetch()) {
-        respond(['ok' => false, 'error' => 'That username is already taken. Please choose another.'], 409);
+        respond(['ok' => false, 'error' => 'That username or email is already registered. Please sign in instead.'], 409);
     }
 
     $initialProgress = isset($input['progress']) && is_array($input['progress'])
@@ -297,11 +311,12 @@ if ($action === 'register') {
     $now = date('c');
 
     $stmt = $pdo->prepare('
-        INSERT INTO users (username, display_name, password_hash, progress_json, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO users (username, email, display_name, password_hash, progress_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
     ');
     $stmt->execute([
         $username,
+        $email,
         $displayName,
         hash_password_secure($password),
         json_encode($initialProgress, JSON_UNESCAPED_UNICODE),
@@ -315,12 +330,7 @@ if ($action === 'register') {
 
     respond([
         'ok' => true,
-        'user' => [
-            'id' => $newId,
-            'username' => $username,
-            'name' => $displayName,
-            'picture' => '',
-        ],
+        'user' => format_user_payload(['id' => $newId, 'username' => $username, 'email' => $email, 'display_name' => $displayName, 'is_admin' => 0], $pdo),
         'progress' => $initialProgress,
     ], 201);
 }
@@ -330,20 +340,20 @@ if ($action === 'login') {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
     }
-    $username = trim((string)($input['username'] ?? ''));
+    $identifier = trim((string)($input['username'] ?? ''));
     $password = (string)($input['password'] ?? '');
 
-    if ($username === '' || $password === '') {
-        respond(['ok' => false, 'error' => 'Please enter both username and password.'], 400);
+    if ($identifier === '' || $password === '') {
+        respond(['ok' => false, 'error' => 'Please enter your email/username and password.'], 400);
     }
 
     $pdo = get_db($dbFile);
-    $stmt = $pdo->prepare('SELECT id, username, display_name, password_hash, progress_json FROM users WHERE username = ? LIMIT 1');
-    $stmt->execute([$username]);
+    $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, password_hash, progress_json FROM users WHERE username = ? OR (email != "" AND lower(email) = lower(?)) LIMIT 1');
+    $stmt->execute([$identifier, $identifier]);
     $row = $stmt->fetch();
 
     if (!$row || !password_verify($password, (string)$row['password_hash'])) {
-        respond(['ok' => false, 'error' => 'Invalid username or password.'], 401);
+        respond(['ok' => false, 'error' => 'Invalid email/username or password.'], 401);
     }
 
     session_regenerate_id(true);
@@ -351,7 +361,7 @@ if ($action === 'login') {
 
     respond([
         'ok' => true,
-        'user' => format_user_payload($row),
+        'user' => format_user_payload($row, $pdo),
         'progress' => decode_progress((string)$row['progress_json']),
     ]);
 }
@@ -390,26 +400,55 @@ if ($action === 'google_login') {
     $email = strtolower(trim((string)($info['email'] ?? '')));
     $name = trim((string)($info['name'] ?? ($email ? explode('@', $email)[0] : 'Learner')));
     $name = substr($name, 0, 40);
-    $googleUsername = $email !== '' ? $email : ('g_' . substr(preg_replace('/[^a-z0-9]/', '', $sub), 0, 18));
+    $localPart = $email !== '' ? explode('@', $email)[0] : ('user_' . substr(preg_replace('/[^a-z0-9]/', '', $sub), 0, 8));
+    $baseUser = substr(preg_replace('/[^a-zA-Z0-9_.\-]/', '', $localPart), 0, 24);
+    if (strlen($baseUser) < 3) $baseUser = 'user_' . substr(preg_replace('/[^a-z0-9]/', '', $sub), 0, 6);
+    $chosenUsername = trim((string)($input['chosen_username'] ?? ''));
 
     $pdo = get_db($dbFile);
-    $stmt = $pdo->prepare('SELECT id, username, display_name, progress_json FROM users WHERE username = ? LIMIT 1');
-    $stmt->execute([$googleUsername]);
+    $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, progress_json FROM users WHERE (email != "" AND lower(email) = lower(?)) OR lower(username) = lower(?) OR lower(username) = lower(?) LIMIT 1');
+    $stmt->execute([$email, $email, $baseUser]);
     $row = $stmt->fetch();
 
+    if ($row) {
+        $existingEmail = strtolower((string)($row['email'] ?? ''));
+        if ($existingEmail !== '' && $email !== '' && $existingEmail !== $email) {
+            $row = false;
+        } elseif ($email !== '' && $existingEmail === '') {
+            $pdo->prepare('UPDATE users SET email = ?, updated_at = ? WHERE id = ?')->execute([$email, date('c'), (int)$row['id']]);
+            $row['email'] = $email;
+        }
+    }
+
     if (!$row) {
+        $finalUsername = $chosenUsername !== '' ? $chosenUsername : $baseUser;
+        if (!preg_match('/^[a-zA-Z0-9_.\-]{3,24}$/', $finalUsername)) {
+            respond(['ok' => false, 'needsUsername' => true, 'suggestedUsername' => $baseUser . rand(10, 99), 'error' => 'Please choose a valid username (3–24 characters).'], 400);
+        }
+        $dup = $pdo->prepare('SELECT id FROM users WHERE lower(username) = lower(?) LIMIT 1');
+        $dup->execute([$finalUsername]);
+        if ($dup->fetch()) {
+            respond([
+                'ok' => false,
+                'needsUsername' => true,
+                'suggestedUsername' => $baseUser . rand(10, 99),
+                'error' => 'Username "' . $finalUsername . '" is already taken. Please choose a different username.',
+            ], 409);
+        }
         $initialProg = isset($input['progress']) && is_array($input['progress'])
             ? sanitize_progress($input['progress'])
             : default_progress();
         $now = date('c');
         $randHash = hash_password_secure(bin2hex(random_bytes(24)));
-        $ins = $pdo->prepare('INSERT INTO users (username, display_name, password_hash, progress_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)');
-        $ins->execute([$googleUsername, $name ?: 'Learner', $randHash, json_encode($initialProg, JSON_UNESCAPED_UNICODE), $now, $now]);
+        $ins = $pdo->prepare('INSERT INTO users (username, email, display_name, password_hash, progress_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        $ins->execute([$finalUsername, $email, $name ?: $finalUsername, $randHash, json_encode($initialProg, JSON_UNESCAPED_UNICODE), $now, $now]);
         $newId = (int)$pdo->lastInsertId();
         $row = [
             'id' => $newId,
-            'username' => $googleUsername,
-            'display_name' => $name ?: 'Learner',
+            'username' => $finalUsername,
+            'email' => $email,
+            'display_name' => $name ?: $finalUsername,
+            'is_admin' => 0,
             'progress_json' => json_encode($initialProg, JSON_UNESCAPED_UNICODE),
         ];
     }
@@ -605,16 +644,17 @@ if (strpos($action, 'admin_') === 0) {
         }
 
         $users = [];
-        $uStmt = $pdo->query('SELECT id, username, display_name, progress_json, created_at FROM users ORDER BY id ASC');
+        $uStmt = $pdo->query('SELECT id, username, email, display_name, is_admin, progress_json, created_at FROM users ORDER BY id ASC');
         foreach ($uStmt->fetchAll() as $u) {
             $p = decode_progress((string)$u['progress_json']);
             $uid = (int)$u['id'];
             $users[] = [
                 'id' => $uid,
                 'username' => (string)$u['username'],
+                'email' => (string)($u['email'] ?? ''),
                 'displayName' => (string)$u['display_name'],
                 'xp' => (int)$p['xp'],
-                'isAdmin' => strtolower((string)$u['username']) === 'pyledw',
+                'isAdmin' => is_admin_row($u),
                 'groups' => get_user_groups($pdo, $uid),
             ];
         }
@@ -744,6 +784,22 @@ if (strpos($action, 'admin_') === 0) {
         }
         $res = woodson_send_push_batch($pdo, $dataDir, $subs, $title ?: 'Woodson Chapel', $body, $url ?: '/study/?tab=mailbox');
         respond(array_merge(['ok' => true, 'deliveredToMailbox' => count($recipientIds)], $res));
+    }
+
+    if ($action === 'admin_toggle_admin') {
+        $uid = (int)($input['user_id'] ?? 0);
+        $makeAdmin = !empty($input['is_admin']) ? 1 : 0;
+        $stmt = $pdo->prepare('SELECT id, username, email FROM users WHERE id = ? LIMIT 1');
+        $stmt->execute([$uid]);
+        $target = $stmt->fetch();
+        if (!$target) respond(['ok' => false, 'error' => 'User not found.'], 404);
+        $tu = strtolower((string)$target['username']);
+        $te = strtolower((string)($target['email'] ?? ''));
+        if (!$makeAdmin && ($tu === 'pyledw' || $te === 'pyledw@gmail.com')) {
+            respond(['ok' => false, 'error' => 'Primary admin cannot be demoted.'], 400);
+        }
+        $pdo->prepare('UPDATE users SET is_admin = ?, updated_at = ? WHERE id = ?')->execute([$makeAdmin, date('c'), $uid]);
+        respond(['ok' => true, 'user_id' => $uid, 'is_admin' => (bool)$makeAdmin]);
     }
 
     if ($action === 'admin_delete_scheduled') {

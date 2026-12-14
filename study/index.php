@@ -437,10 +437,20 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
 
             <p class="login-error" id="loginError" hidden></p>
 
+            <?php if ($googleClientId !== ''): ?>
+            <div id="googleSignInWrap" data-client-id="<?= htmlspecialchars($googleClientId, ENT_QUOTES, 'UTF-8') ?>" style="display:flex; justify-content:center; margin:0.4rem 0 0.75rem;"></div>
+            <div class="google-auth-divider" style="margin:0 0 0.75rem; font-size:0.78rem; color:var(--ink-soft); text-align:center;">— or use email &amp; password —</div>
+            <script src="https://accounts.google.com/gsi/client" async defer></script>
+            <?php endif; ?>
+
             <form id="authForm" class="auth-form" autocomplete="on">
                 <div class="auth-field">
-                    <label for="authUsername">Username</label>
-                    <input type="text" id="authUsername" name="username" required minlength="3" maxlength="24" placeholder="e.g. david_k" autocomplete="username">
+                    <label for="authUsername" id="authUsernameLabel">Email or Username</label>
+                    <input type="text" id="authUsername" name="username" required minlength="3" maxlength="60" placeholder="e.g. pyledw or you@email.com" autocomplete="username">
+                </div>
+                <div class="auth-field" id="authEmailWrap" hidden>
+                    <label for="authEmail">Email Address</label>
+                    <input type="email" id="authEmail" name="email" maxlength="80" placeholder="e.g. you@gmail.com" autocomplete="email">
                 </div>
                 <div class="auth-field" id="authDisplayNameWrap" hidden>
                     <label for="authDisplayName">Display Name (shown on leaderboard)</label>
@@ -458,12 +468,6 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
                     Sign In
                 </button>
             </form>
-
-            <?php if ($googleClientId !== ''): ?>
-            <div class="google-auth-divider" style="margin:0.75rem 0 0.55rem; font-size:0.78rem; color:var(--ink-soft); text-align:center;">— or —</div>
-            <div id="googleSignInWrap" data-client-id="<?= htmlspecialchars($googleClientId, ENT_QUOTES, 'UTF-8') ?>" style="display:flex; justify-content:center; margin-bottom:0.5rem;"></div>
-            <script src="https://accounts.google.com/gsi/client" async defer></script>
-            <?php endif; ?>
 
             <p class="auth-switch-hint">
                 <span id="authSwitchPrompt">Don't have an account?</span>
