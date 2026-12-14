@@ -1,5 +1,14 @@
 FROM php:8.2-apache
 
+# Install PHP extensions & Composer for true Web Push (VAPID / RFC 8030)
+RUN apt-get update && apt-get install -y --no-install-recommends libgmp-dev unzip \
+    && docker-php-ext-install gmp \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+RUN mkdir -p /opt/woodson-vendor \
+    && composer require minishlink/web-push --working-dir=/opt/woodson-vendor --no-interaction --no-dev --optimize-autoloader
+
 # Enable Apache modules needed for .htaccess routing and security headers
 RUN a2enmod rewrite headers
 
@@ -25,8 +34,8 @@ RUN rm -rf /var/www/html/.git \
     /var/www/html/docker-compose.yml \
     /var/www/html/README.md
 
-# Ensure mounted volumes (e.g. Portainer named volumes or bind mounts) are writable by www-data at runtime
-RUN printf '#!/bin/sh\nset -e\nmkdir -p /var/www/html/study/data/verse_cache\nchown -R www-data:www-data /var/www/html/study/data\nexec docker-php-entrypoint "$@"\n' \
+# Ensure mounted volumes are writable by www-data and start the background push reminder loop
+RUN printf '#!/bin/sh\nset -e\nmkdir -p /var/www/html/study/data/verse_cache\nchown -R www-data:www-data /var/www/html/study/data\n(while true; do sleep 60; su -s /bin/sh www-data -c "php /var/www/html/study/push-cron.php" >/dev/null 2>&1 || true; done) &\nexec docker-php-entrypoint "$@"\n' \
     > /usr/local/bin/woodson-entrypoint.sh \
     && chmod +x /usr/local/bin/woodson-entrypoint.sh
 

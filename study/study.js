@@ -2233,113 +2233,184 @@
         }
     }
 
+    function urlBase64ToUint8Array(base64String) {
+        var padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+        var base64 = (base64String + padding).replace(/\-/g, '+').replace(/_/g, '/');
+        var rawData = window.atob(base64);
+        var outputArray = new Uint8Array(rawData.length);
+        for (var i = 0; i < rawData.length; ++i) {
+            outputArray[i] = rawData.charCodeAt(i);
+        }
+        return outputArray;
+    }
+
     function initStudyReminders() {
         var timeInput = document.getElementById('reminderTimeInput');
+        var dailyChk = document.getElementById('reminderDailyCheck');
+        var svcChk = document.getElementById('reminderServiceCheck');
+        var evtChk = document.getElementById('reminderEventCheck');
         var toggleBtn = document.getElementById('reminderToggleBtn');
         var testBtn = document.getElementById('reminderTestBtn');
         var statusEl = document.getElementById('reminderStatusText');
         if (!timeInput || !toggleBtn || !statusEl) return;
 
-        var supported = ('Notification' in window);
+        var supported = ('Notification' in window) && ('serviceWorker' in navigator) && ('PushManager' in window);
         var cfg = loadReminderConfig();
         timeInput.value = cfg.time || '19:00';
+        if (dailyChk) dailyChk.checked = cfg.daily !== false;
+        if (svcChk) svcChk.checked = cfg.service !== false;
+        if (evtChk) evtChk.checked = cfg.events !== false;
+
+        var activeSubscription = null;
+
+        function syncSubscriptionPrefs() {
+            if (!activeSubscription) return Promise.resolve();
+            var c = loadReminderConfig();
+            c.time = timeInput.value || '19:00';
+            c.daily = dailyChk ? dailyChk.checked : true;
+            c.service = svcChk ? svcChk.checked : true;
+            c.events = evtChk ? evtChk.checked : true;
+            saveReminderConfig(c);
+            return fetch('api.php?action=push_subscribe', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    subscription: activeSubscription.toJSON(),
+                    reminder_enabled: c.daily,
+                    reminder_time: c.time,
+                    service_reminders: c.service,
+                    event_reminders: c.events,
+                    tz_offset_min: new Date().getTimezoneOffset()
+                })
+            }).then(function (r) { return r.json(); }).catch(function () {});
+        }
 
         function renderReminderUI() {
-            cfg = loadReminderConfig();
             if (!supported) {
                 toggleBtn.disabled = true;
                 toggleBtn.textContent = 'Not Supported';
                 if (testBtn) testBtn.hidden = true;
-                statusEl.textContent = 'Notifications require a compatible browser (on iPhone/iPad, install the app to your Home Screen first).';
+                statusEl.textContent = 'True Push requires HTTPS and a compatible browser (on iPhone/iPad, install the app to your Home Screen first).';
                 return;
             }
             if (Notification.permission === 'denied') {
                 toggleBtn.textContent = 'Blocked in Browser';
                 toggleBtn.disabled = true;
                 if (testBtn) testBtn.hidden = true;
-                statusEl.textContent = 'Notifications are blocked in your browser settings. Enable them for this site to use daily reminders.';
+                statusEl.textContent = 'Notifications are blocked in browser settings. Enable them for this site to receive push alerts.';
                 return;
             }
             toggleBtn.disabled = false;
-            if (cfg.enabled && Notification.permission === 'granted') {
-                toggleBtn.textContent = 'Disable Reminder';
+            if (activeSubscription && Notification.permission === 'granted') {
+                toggleBtn.textContent = 'Disable Push';
                 toggleBtn.className = 'btn-cta btn-cta-secondary';
                 if (testBtn) testBtn.hidden = false;
-                statusEl.textContent = 'Active — daily reminder set for ' + formatReminderTime(cfg.time) + '.';
+                statusEl.textContent = 'Push active — daily study at ' + formatReminderTime(timeInput.value) + (svcChk && svcChk.checked ? ' + service reminders.' : '.');
             } else {
-                toggleBtn.textContent = 'Enable Reminder';
+                toggleBtn.textContent = 'Enable Push Notifications';
                 toggleBtn.className = 'btn-cta btn-cta-primary';
                 if (testBtn) testBtn.hidden = true;
-                statusEl.textContent = 'Reminders are currently off.';
+                statusEl.textContent = 'Push notifications are currently off.';
             }
         }
 
-        function checkDueReminder() {
-            var c = loadReminderConfig();
-            if (!c.enabled || !supported || Notification.permission !== 'granted') return;
-            var today = getTodayDateKey();
-            if (c.lastNotifiedDate === today) return;
-            var now = new Date();
-            var parts = (c.time || '19:00').split(':');
-            var targetMins = parseInt(parts[0], 10) * 60 + parseInt(parts[1], 10);
-            var nowMins = now.getHours() * 60 + now.getMinutes();
-            if (nowMins >= targetMins) {
-                c.lastNotifiedDate = today;
-                saveReminderConfig(c);
-                showStudyNotification(
-                    'Time for Bible Basics!',
-                    'Take a few minutes to study Scripture and keep your streak going.'
-                );
-            }
-        }
-
-        timeInput.addEventListener('change', function () {
-            var c = loadReminderConfig();
-            c.time = timeInput.value || '19:00';
-            saveReminderConfig(c);
+        if (supported) {
+            navigator.serviceWorker.ready.then(function (reg) {
+                return reg.pushManager.getSubscription();
+            }).then(function (sub) {
+                activeSubscription = sub || null;
+                if (activeSubscription) syncSubscriptionPrefs();
+                renderReminderUI();
+            }).catch(function () {
+                renderReminderUI();
+            });
+        } else {
             renderReminderUI();
+        }
+
+        [timeInput, dailyChk, svcChk, evtChk].forEach(function (el) {
+            if (!el) return;
+            el.addEventListener('change', function () {
+                if (activeSubscription) {
+                    syncSubscriptionPrefs().then(renderReminderUI);
+                }
+            });
         });
 
         toggleBtn.addEventListener('click', function () {
             if (!supported) return;
-            var c = loadReminderConfig();
-            if (c.enabled && Notification.permission === 'granted') {
-                c.enabled = false;
-                saveReminderConfig(c);
-                renderReminderUI();
+            if (activeSubscription) {
+                var oldEndpoint = activeSubscription.endpoint;
+                activeSubscription.unsubscribe().then(function () {
+                    activeSubscription = null;
+                    return fetch('api.php?action=push_unsubscribe', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ endpoint: oldEndpoint })
+                    });
+                }).then(renderReminderUI);
                 return;
             }
+
+            toggleBtn.disabled = true;
+            statusEl.textContent = 'Subscribing device for push notifications...';
             Notification.requestPermission().then(function (perm) {
-                if (perm === 'granted') {
-                    c.enabled = true;
-                    c.time = timeInput.value || '19:00';
-                    saveReminderConfig(c);
+                if (perm !== 'granted') {
                     renderReminderUI();
-                    showStudyNotification(
-                        'Daily Study Reminder Enabled',
-                        'We’ll remind you daily around ' + formatReminderTime(c.time) + ' to study Scripture!'
-                    );
-                } else {
-                    renderReminderUI();
+                    return;
                 }
+                return fetch('api.php?action=push_vapid_key', { credentials: 'same-origin' })
+                    .then(function (r) { return r.json(); })
+                    .then(function (res) {
+                        if (!res || !res.ok || !res.publicKey) {
+                            throw new Error((res && res.error) || 'VAPID key unavailable.');
+                        }
+                        return navigator.serviceWorker.ready.then(function (reg) {
+                            return reg.pushManager.subscribe({
+                                userVisibleOnly: true,
+                                applicationServerKey: urlBase64ToUint8Array(res.publicKey)
+                            });
+                        });
+                    })
+                    .then(function (sub) {
+                        activeSubscription = sub;
+                        return syncSubscriptionPrefs();
+                    })
+                    .then(function () {
+                        renderReminderUI();
+                    })
+                    .catch(function (err) {
+                        statusEl.textContent = 'Could not enable push: ' + (err && err.message ? err.message : 'Unknown error');
+                        toggleBtn.disabled = false;
+                    });
             });
         });
 
         if (testBtn) {
             testBtn.addEventListener('click', function () {
-                showStudyNotification(
-                    'Bible Basics Study Reminder',
-                    'Your daily study notifications are working! Tap to jump into /study.'
-                );
+                if (!activeSubscription) return;
+                testBtn.disabled = true;
+                fetch('api.php?action=push_test', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ endpoint: activeSubscription.endpoint })
+                })
+                .then(function (r) { return r.json(); })
+                .then(function (res) {
+                    testBtn.disabled = false;
+                    statusEl.textContent = (res && res.ok && res.sent > 0)
+                        ? 'Test push sent! You should see it on your device.'
+                        : ('Push test failed: ' + ((res && res.error) || 'Check HTTPS & browser permissions.'));
+                })
+                .catch(function () {
+                    testBtn.disabled = false;
+                    statusEl.textContent = 'Connection error sending test push.';
+                });
             });
         }
-
-        renderReminderUI();
-        checkDueReminder();
-        setInterval(checkDueReminder, 30000);
-        document.addEventListener('visibilitychange', function () {
-            if (!document.hidden) checkDueReminder();
-        });
     }
 
     // =========================================================================
@@ -2372,6 +2443,38 @@
         });
     }
 
+    var adminSendPushForm = document.getElementById('adminSendPushForm');
+    if (adminSendPushForm) {
+        adminSendPushForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var gidEl = document.getElementById('adminPushTargetGroup');
+            var titleEl = document.getElementById('adminPushTitle');
+            var bodyEl = document.getElementById('adminPushBody');
+            var body = (bodyEl ? bodyEl.value : '').trim();
+            if (!body) return;
+            fetch('api.php?action=admin_send_push', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    group_id: parseInt(gidEl ? gidEl.value : '0', 10) || 0,
+                    title: (titleEl ? titleEl.value : '').trim() || 'Woodson Chapel',
+                    body: body,
+                    url: '/study/'
+                })
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (res && res.ok) {
+                    if (bodyEl) bodyEl.value = '';
+                    setAdminStatus('Push sent to ' + (res.sent || 0) + ' device(s)' + (res.failed ? (' (' + res.failed + ' failed)') : '') + '.');
+                } else {
+                    setAdminStatus((res && res.error) || 'Could not send push notification.');
+                }
+            });
+        });
+    }
+
     function setAdminStatus(msg) {
         var el = document.getElementById('adminStatusMsg');
         if (!el) return;
@@ -2389,6 +2492,17 @@
                 if (!res || !res.ok) return;
                 var groups = res.groups || [];
                 var users = res.users || [];
+
+                var targetSel = document.getElementById('adminPushTargetGroup');
+                if (targetSel) {
+                    targetSel.innerHTML = '<option value="0">Everyone (All Subscribed Devices)</option>';
+                    groups.forEach(function (g) {
+                        var opt = document.createElement('option');
+                        opt.value = String(g.id);
+                        opt.textContent = 'Group: ' + g.name + ' (' + g.memberCount + ')';
+                        targetSel.appendChild(opt);
+                    });
+                }
 
                 gList.innerHTML = '';
                 if (groups.length === 0) {

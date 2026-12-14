@@ -2877,3 +2877,29 @@ html, body {
     color: var(--ink-soft);
     line-height: 1.4;
 }
+
+
+.reminder-check-row {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--ink);
+    cursor: pointer;
+}
+
+.admin-push-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.admin-push-form input {
+    padding: 0.5rem 0.75rem;
+    border-radius: 10px;
+    border: 1.5px solid var(--rule);
+    background: var(--bg-app);
+    font: inherit;
+    font-size: 0.88rem;
+}

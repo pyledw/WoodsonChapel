@@ -5,6 +5,8 @@
  */
 declare(strict_types=1);
 
+require_once __DIR__ . '/push-lib.php';
+
 $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
     || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
 
@@ -92,6 +94,23 @@ function get_db(string $dbFile): PDO {
                 user_id INTEGER NOT NULL,
                 joined_at TEXT NOT NULL,
                 PRIMARY KEY (group_id, user_id)
+            )
+        ');
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS push_subscriptions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL DEFAULT 0,
+                endpoint TEXT NOT NULL UNIQUE,
+                p256dh TEXT NOT NULL,
+                auth TEXT NOT NULL,
+                reminder_enabled INTEGER NOT NULL DEFAULT 1,
+                reminder_time TEXT NOT NULL DEFAULT "19:00",
+                service_reminders INTEGER NOT NULL DEFAULT 1,
+                event_reminders INTEGER NOT NULL DEFAULT 1,
+                tz_offset_min INTEGER NOT NULL DEFAULT 360,
+                last_study_date TEXT NOT NULL DEFAULT "",
+                last_service_key TEXT NOT NULL DEFAULT "",
+                updated_at TEXT NOT NULL
             )
         ');
         return $pdo;
@@ -561,7 +580,115 @@ if (strpos($action, 'admin_') === 0) {
         respond(['ok' => true]);
     }
 
+    if ($action === 'admin_send_push') {
+        $gid = (int)($input['group_id'] ?? 0);
+        $title = trim((string)($input['title'] ?? 'Woodson Chapel'));
+        $body = trim((string)($input['body'] ?? ''));
+        $url = trim((string)($input['url'] ?? '/study/'));
+        if ($body === '' || strlen($body) > 300) {
+            respond(['ok' => false, 'error' => 'Message must be 1–300 characters.'], 400);
+        }
+        if ($gid > 0) {
+            $stmt = $pdo->prepare('
+                SELECT ps.*
+                FROM push_subscriptions ps
+                INNER JOIN study_group_members m ON m.user_id = ps.user_id
+                WHERE m.group_id = ?
+            ');
+            $stmt->execute([$gid]);
+            $subs = $stmt->fetchAll();
+        } else {
+            $subs = $pdo->query('SELECT * FROM push_subscriptions')->fetchAll();
+        }
+        if (!$subs) {
+            respond(['ok' => true, 'sent' => 0, 'failed' => 0, 'message' => 'No subscribed devices found for that target.']);
+        }
+        $res = woodson_send_push_batch($pdo, $dataDir, $subs, $title ?: 'Woodson Chapel', $body, $url ?: '/study/');
+        respond(array_merge(['ok' => true], $res));
+    }
+
     respond(['ok' => false, 'error' => 'Unknown admin action.'], 400);
+}
+
+// --- WEB PUSH ENDPOINTS (VAPID) ---
+if ($action === 'push_vapid_key') {
+    $keys = woodson_get_vapid_keys($dataDir);
+    if (!$keys) {
+        respond(['ok' => false, 'error' => 'Web Push is not configured on this server.'], 503);
+    }
+    respond(['ok' => true, 'publicKey' => $keys['publicKey']]);
+}
+
+if ($action === 'push_subscribe') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
+    }
+    $pdo = get_db($dbFile);
+    $uid = (int)($_SESSION['study_user_id'] ?? 0);
+    $sub = $input['subscription'] ?? null;
+    if (!is_array($sub) || empty($sub['endpoint']) || empty($sub['keys']['p256dh']) || empty($sub['keys']['auth'])) {
+        respond(['ok' => false, 'error' => 'Invalid push subscription.'], 400);
+    }
+    $endpoint = (string)$sub['endpoint'];
+    $p256dh = (string)$sub['keys']['p256dh'];
+    $auth = (string)$sub['keys']['auth'];
+    $remEnabled = !empty($input['reminder_enabled']) ? 1 : 0;
+    $remTime = preg_match('/^\d{2}:\d{2}$/', (string)($input['reminder_time'] ?? '')) ? (string)$input['reminder_time'] : '19:00';
+    $svcRem = !empty($input['service_reminders']) ? 1 : 0;
+    $evtRem = !empty($input['event_reminders']) ? 1 : 0;
+    $tzOff = (int)($input['tz_offset_min'] ?? 360);
+
+    $stmt = $pdo->prepare('
+        INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, reminder_enabled, reminder_time, service_reminders, event_reminders, tz_offset_min, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(endpoint) DO UPDATE SET
+            user_id = CASE WHEN excluded.user_id > 0 THEN excluded.user_id ELSE push_subscriptions.user_id END,
+            p256dh = excluded.p256dh,
+            auth = excluded.auth,
+            reminder_enabled = excluded.reminder_enabled,
+            reminder_time = excluded.reminder_time,
+            service_reminders = excluded.service_reminders,
+            event_reminders = excluded.event_reminders,
+            tz_offset_min = excluded.tz_offset_min,
+            updated_at = excluded.updated_at
+    ');
+    $stmt->execute([$uid, $endpoint, $p256dh, $auth, $remEnabled, $remTime, $svcRem, $evtRem, $tzOff, date('c')]);
+    respond(['ok' => true]);
+}
+
+if ($action === 'push_unsubscribe') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
+    }
+    $pdo = get_db($dbFile);
+    $endpoint = (string)($input['endpoint'] ?? '');
+    if ($endpoint !== '') {
+        $pdo->prepare('DELETE FROM push_subscriptions WHERE endpoint = ?')->execute([$endpoint]);
+    }
+    respond(['ok' => true]);
+}
+
+if ($action === 'push_test') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
+    }
+    $pdo = get_db($dbFile);
+    $endpoint = (string)($input['endpoint'] ?? '');
+    $stmt = $pdo->prepare('SELECT * FROM push_subscriptions WHERE endpoint = ? LIMIT 1');
+    $stmt->execute([$endpoint]);
+    $row = $stmt->fetch();
+    if (!$row) {
+        respond(['ok' => false, 'error' => 'Device subscription not found. Enable push notifications first.'], 404);
+    }
+    $res = woodson_send_push_batch(
+        $pdo,
+        $dataDir,
+        [$row],
+        'Woodson Chapel Push Active!',
+        'True background push notifications are working on your device.',
+        '/study/'
+    );
+    respond(array_merge(['ok' => true], $res));
 }
 
 // --- GET ?action=verse&ref=...&translation=web|kjv ---

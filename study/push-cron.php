@@ -1,0 +1,106 @@
+<?php
+/**
+ * Woodson Chapel — Background Push Reminder Scheduler (runs every 60s via container entrypoint)
+ * Sends true Web Push notifications for:
+ *  1. Daily Study Reminders (at each subscriber's chosen local time)
+ *  2. Service Time Reminders (45 minutes before Sunday 9:00 AM, Sunday 5:00 PM, Wednesday 7:00 PM Central)
+ */
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit;
+}
+
+require_once __DIR__ . '/push-lib.php';
+
+$dataDir = __DIR__ . '/data';
+$dbFile = $dataDir . '/woodson_study.sqlite';
+if (!is_file($dbFile) || !woodson_push_available()) {
+    exit(0);
+}
+
+try {
+    $pdo = new PDO('sqlite:' . $dbFile, null, null, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ]);
+    $pdo->exec('PRAGMA busy_timeout = 5000;');
+} catch (Throwable $e) {
+    exit(0);
+}
+
+// Ensure table exists
+$tbl = $pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND name='push_subscriptions'")->fetch();
+if (!$tbl) {
+    exit(0);
+}
+
+$subs = $pdo->query('SELECT * FROM push_subscriptions')->fetchAll();
+if (!$subs) {
+    exit(0);
+}
+
+// 1. Daily Study Reminders (per-device local time)
+$nowUtcTs = time();
+$studyDue = [];
+foreach ($subs as $s) {
+    if ((int)$s['reminder_enabled'] !== 1) continue;
+    $offsetMin = (int)($s['tz_offset_min'] ?? 360); // JS getTimezoneOffset() minutes (e.g. 360 for CST)
+    $localTs = $nowUtcTs - ($offsetMin * 60);
+    $localDate = gmdate('Y-m-d', $localTs);
+    if ((string)$s['last_study_date'] === $localDate) continue;
+
+    $parts = explode(':', (string)($s['reminder_time'] ?: '19:00'));
+    $targetMin = ((int)($parts[0] ?? 19)) * 60 + ((int)($parts[1] ?? 0));
+    $curMin = ((int)gmdate('G', $localTs)) * 60 + ((int)gmdate('i', $localTs));
+
+    if ($curMin >= $targetMin && $curMin <= $targetMin + 5) {
+        $studyDue[] = ['row' => $s, 'date' => $localDate];
+    }
+}
+
+if ($studyDue) {
+    $rows = array_map(fn($x) => $x['row'], $studyDue);
+    woodson_send_push_batch(
+        $pdo,
+        $dataDir,
+        $rows,
+        'Time for Bible Basics!',
+        'Take a few minutes to study Scripture and keep your daily streak alive.',
+        '/study/'
+    );
+    $upd = $pdo->prepare('UPDATE push_subscriptions SET last_study_date = ? WHERE id = ?');
+    foreach ($studyDue as $x) {
+        $upd->execute([$x['date'], (int)$x['row']['id']]);
+    }
+}
+
+// 2. Service Time Reminders (America/Chicago — 45 minutes before service)
+$tz = new DateTimeZone('America/Chicago');
+$nashNow = new DateTimeImmutable('now', $tz);
+$dow = (int)$nashNow->format('w'); // 0 = Sun, 3 = Wed
+$hm = $nashNow->format('H:i');
+$todayStr = $nashNow->format('Y-m-d');
+
+$serviceAlert = null;
+if ($dow === 0 && $hm >= '08:15' && $hm <= '08:20') {
+    $serviceAlert = ['key' => $todayStr . '_sun_am', 'title' => 'Sunday Worship in 45 Minutes', 'body' => 'Time to head to Woodson Chapel! Morning worship begins at 9:00 AM (5800 Edmondson Pike).'];
+} elseif ($dow === 0 && $hm >= '16:15' && $hm <= '16:20') {
+    $serviceAlert = ['key' => $todayStr . '_sun_pm', 'title' => 'Sunday Evening Service in 45 Minutes', 'body' => 'Time to head to Woodson Chapel! Sunday evening worship begins at 5:00 PM.'];
+} elseif ($dow === 3 && $hm >= '18:15' && $hm <= '18:20') {
+    $serviceAlert = ['key' => $todayStr . '_wed_pm', 'title' => 'Wednesday Bible Study in 45 Minutes', 'body' => 'Time to head to Woodson Chapel! Wednesday evening Bible classes begin at 7:00 PM.'];
+}
+
+if ($serviceAlert) {
+    $svcDue = array_values(array_filter($subs, function ($s) use ($serviceAlert) {
+        return (int)$s['service_reminders'] === 1 && (string)$s['last_service_key'] !== $serviceAlert['key'];
+    }));
+    if ($svcDue) {
+        woodson_send_push_batch($pdo, $dataDir, $svcDue, $serviceAlert['title'], $serviceAlert['body'], '/visit.php');
+        $updSvc = $pdo->prepare('UPDATE push_subscriptions SET last_service_key = ? WHERE id = ?');
+        foreach ($svcDue as $s) {
+            $updSvc->execute([$serviceAlert['key'], (int)$s['id']]);
+        }
+    }
+}

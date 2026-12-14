@@ -229,25 +229,37 @@ $v = urlencode(WOODSON_VERSION);
                     </div>
                 </div>
 
-                <div class="section-label" style="margin-top:1.25rem;">Daily Study Reminder</div>
+                <div class="section-label" style="margin-top:1.25rem;">Push Notifications &amp; Reminders</div>
                 <div class="reminder-card" id="studyReminderCard">
                     <div class="reminder-head">
                         <div>
-                            <h3 class="reminder-title">&#128276; Daily Study Notification</h3>
-                            <p class="reminder-sub">Pick a daily time to get a friendly reminder to study Scripture.</p>
+                            <h3 class="reminder-title">&#128276; True Push Notifications</h3>
+                            <p class="reminder-sub">Receive background push alerts on your device even when the app is closed.</p>
                         </div>
                     </div>
                     <div class="reminder-controls">
                         <label class="reminder-time-wrap" for="reminderTimeInput">
-                            <span>Reminder Time</span>
+                            <span>Daily Study Time</span>
                             <input type="time" id="reminderTimeInput" value="19:00">
                         </label>
+                        <label class="reminder-check-row">
+                            <input type="checkbox" id="reminderDailyCheck" checked>
+                            <span>Daily Bible Study reminder</span>
+                        </label>
+                        <label class="reminder-check-row">
+                            <input type="checkbox" id="reminderServiceCheck" checked>
+                            <span>Service reminders (45 min before Sun 9am, Sun 5pm &amp; Wed 7pm)</span>
+                        </label>
+                        <label class="reminder-check-row">
+                            <input type="checkbox" id="reminderEventCheck" checked>
+                            <span>Church event &amp; group announcements</span>
+                        </label>
                         <div class="reminder-btn-row">
-                            <button type="button" class="btn-cta btn-cta-primary" id="reminderToggleBtn">Enable Reminder</button>
-                            <button type="button" class="btn-cta btn-cta-secondary" id="reminderTestBtn" hidden>Send Test</button>
+                            <button type="button" class="btn-cta btn-cta-primary" id="reminderToggleBtn">Enable Push Notifications</button>
+                            <button type="button" class="btn-cta btn-cta-secondary" id="reminderTestBtn" hidden>Send Test Push</button>
                         </div>
                     </div>
-                    <p class="reminder-status" id="reminderStatusText">Reminders are currently off.</p>
+                    <p class="reminder-status" id="reminderStatusText">Push notifications are currently off.</p>
                 </div>
 
                 <!-- ADMIN PANEL (ONLY VISIBLE TO pyledw) -->
@@ -260,6 +272,16 @@ $v = urlencode(WOODSON_VERSION);
                             <button type="submit" class="btn-cta btn-cta-primary">Create Group</button>
                         </form>
                         <div class="admin-group-list" id="adminGroupList"></div>
+
+                        <h3 class="admin-subhead" style="margin-top:1rem;">Send Push Notification</h3>
+                        <form id="adminSendPushForm" class="admin-push-form">
+                            <select id="adminPushTargetGroup" class="study-select" aria-label="Target group">
+                                <option value="0">Everyone (All Subscribed Devices)</option>
+                            </select>
+                            <input type="text" id="adminPushTitle" maxlength="80" placeholder="Title (e.g. Wednesday Night Reminder)" value="Woodson Chapel">
+                            <input type="text" id="adminPushBody" maxlength="280" required placeholder="Message to push to devices...">
+                            <button type="submit" class="btn-cta btn-cta-primary">Send Push Now</button>
+                        </form>
 
                         <h3 class="admin-subhead" style="margin-top:1rem;">Users &amp; Scores</h3>
                         <p class="admin-status" id="adminStatusMsg" hidden></p>
