@@ -74,6 +74,21 @@ function get_db(string $dbFile): PDO {
                 updated_at TEXT NOT NULL
             )
         ');
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS study_groups (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                created_at TEXT NOT NULL
+            )
+        ');
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS study_group_members (
+                group_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                joined_at TEXT NOT NULL,
+                PRIMARY KEY (group_id, user_id)
+            )
+        ');
         return $pdo;
     } catch (Throwable $e) {
         respond(['ok' => false, 'error' => 'Database initialization failed.'], 500);
@@ -134,12 +149,36 @@ function current_user_row(PDO $pdo): ?array {
     return $row ?: null;
 }
 
-function format_user_payload(array $row): array {
+function is_admin_row(?array $row): bool {
+    return $row !== null && strtolower((string)($row['username'] ?? '')) === 'pyledw';
+}
+
+function get_user_groups(PDO $pdo, int $userId): array {
+    $stmt = $pdo->prepare('
+        SELECT g.id, g.name
+        FROM study_groups g
+        INNER JOIN study_group_members m ON m.group_id = g.id
+        WHERE m.user_id = ?
+        ORDER BY g.name ASC
+    ');
+    $stmt->execute([$userId]);
+    $out = [];
+    foreach ($stmt->fetchAll() as $g) {
+        $out[] = ['id' => (int)$g['id'], 'name' => (string)$g['name']];
+    }
+    return $out;
+}
+
+function format_user_payload(array $row, ?PDO $pdo = null): array {
+    $uid = (int)$row['id'];
+    $groups = $pdo ? get_user_groups($pdo, $uid) : [];
     return [
-        'id' => (int)$row['id'],
+        'id' => $uid,
         'username' => (string)$row['username'],
         'name' => (string)$row['display_name'],
         'picture' => '',
+        'isAdmin' => is_admin_row($row),
+        'groups' => $groups,
     ];
 }
 
@@ -265,7 +304,7 @@ if ($action === 'me') {
     respond([
         'ok' => true,
         'authenticated' => true,
-        'user' => format_user_payload($row),
+        'user' => format_user_payload($row, $pdo),
         'progress' => decode_progress((string)$row['progress_json']),
     ]);
 }
@@ -317,14 +356,47 @@ if ($action === 'save') {
     respond(['ok' => true, 'progress' => $clean]);
 }
 
-// --- GET ?action=leaderboard ---
+// --- GET ?action=leaderboard (&group_id=optional) ---
 if ($action === 'leaderboard') {
     $pdo = get_db($dbFile);
     $meId = (int)($_SESSION['study_user_id'] ?? 0);
-    $stmt = $pdo->query('SELECT id, username, display_name, progress_json FROM users');
-    $rows = [];
+    $meRow = current_user_row($pdo);
+    $groupId = isset($_GET['group_id']) ? (int)$_GET['group_id'] : 0;
+    $groupName = '';
 
-    foreach ($stmt->fetchAll() as $u) {
+    if ($groupId > 0) {
+        $gStmt = $pdo->prepare('SELECT id, name FROM study_groups WHERE id = ? LIMIT 1');
+        $gStmt->execute([$groupId]);
+        $gRow = $gStmt->fetch();
+        if ($gRow) {
+            $groupName = (string)$gRow['name'];
+            $stmt = $pdo->prepare('
+                SELECT u.id, u.username, u.display_name, u.progress_json
+                FROM users u
+                INNER JOIN study_group_members m ON m.user_id = u.id
+                WHERE m.group_id = ?
+            ');
+            $stmt->execute([$groupId]);
+            $userRows = $stmt->fetchAll();
+        } else {
+            $groupId = 0;
+            $userRows = $pdo->query('SELECT id, username, display_name, progress_json FROM users')->fetchAll();
+        }
+    } else {
+        $userRows = $pdo->query('SELECT id, username, display_name, progress_json FROM users')->fetchAll();
+    }
+
+    $availableGroups = [];
+    if (is_admin_row($meRow)) {
+        foreach ($pdo->query('SELECT id, name FROM study_groups ORDER BY name ASC')->fetchAll() as $ag) {
+            $availableGroups[] = ['id' => (int)$ag['id'], 'name' => (string)$ag['name']];
+        }
+    } elseif ($meId > 0) {
+        $availableGroups = get_user_groups($pdo, $meId);
+    }
+
+    $rows = [];
+    foreach ($userRows as $u) {
         $p = decode_progress((string)$u['progress_json']);
         $xp = (int)$p['xp'];
         $answered = (int)$p['answered'];
@@ -359,8 +431,127 @@ if ($action === 'leaderboard') {
     respond([
         'ok' => true,
         'totalUsers' => count($rows),
+        'groupId' => $groupId,
+        'groupName' => $groupName,
+        'availableGroups' => $availableGroups,
         'leaders' => $rows,
     ]);
+}
+
+// --- ADMIN ENDPOINTS (ONLY pyledw) ---
+if (strpos($action, 'admin_') === 0) {
+    $pdo = get_db($dbFile);
+    $meRow = current_user_row($pdo);
+    if (!is_admin_row($meRow)) {
+        respond(['ok' => false, 'error' => 'Admin access required.'], 403);
+    }
+
+    if ($action === 'admin_overview') {
+        $groups = [];
+        $gStmt = $pdo->query('
+            SELECT g.id, g.name, COUNT(m.user_id) AS member_count
+            FROM study_groups g
+            LEFT JOIN study_group_members m ON m.group_id = g.id
+            GROUP BY g.id, g.name
+            ORDER BY g.name ASC
+        ');
+        foreach ($gStmt->fetchAll() as $g) {
+            $groups[] = [
+                'id' => (int)$g['id'],
+                'name' => (string)$g['name'],
+                'memberCount' => (int)$g['member_count'],
+            ];
+        }
+
+        $users = [];
+        $uStmt = $pdo->query('SELECT id, username, display_name, progress_json, created_at FROM users ORDER BY id ASC');
+        foreach ($uStmt->fetchAll() as $u) {
+            $p = decode_progress((string)$u['progress_json']);
+            $uid = (int)$u['id'];
+            $users[] = [
+                'id' => $uid,
+                'username' => (string)$u['username'],
+                'displayName' => (string)$u['display_name'],
+                'xp' => (int)$p['xp'],
+                'isAdmin' => strtolower((string)$u['username']) === 'pyledw',
+                'groups' => get_user_groups($pdo, $uid),
+            ];
+        }
+        respond(['ok' => true, 'groups' => $groups, 'users' => $users]);
+    }
+
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
+    }
+
+    if ($action === 'admin_adjust_score') {
+        $uid = (int)($input['user_id'] ?? 0);
+        $newXp = max(0, min(500000, (int)($input['xp'] ?? 0)));
+        $stmt = $pdo->prepare('SELECT id, progress_json FROM users WHERE id = ? LIMIT 1');
+        $stmt->execute([$uid]);
+        $target = $stmt->fetch();
+        if (!$target) respond(['ok' => false, 'error' => 'User not found.'], 404);
+        $p = decode_progress((string)$target['progress_json']);
+        $p['xp'] = $newXp;
+        $p['updatedAt'] = date('c');
+        $upd = $pdo->prepare('UPDATE users SET progress_json = ?, updated_at = ? WHERE id = ?');
+        $upd->execute([json_encode($p, JSON_UNESCAPED_UNICODE), date('c'), $uid]);
+        respond(['ok' => true, 'user_id' => $uid, 'xp' => $newXp]);
+    }
+
+    if ($action === 'admin_delete_user') {
+        $uid = (int)($input['user_id'] ?? 0);
+        $stmt = $pdo->prepare('SELECT id, username FROM users WHERE id = ? LIMIT 1');
+        $stmt->execute([$uid]);
+        $target = $stmt->fetch();
+        if (!$target) respond(['ok' => false, 'error' => 'User not found.'], 404);
+        if (strtolower((string)$target['username']) === 'pyledw') {
+            respond(['ok' => false, 'error' => 'Cannot delete the admin account.'], 400);
+        }
+        $pdo->prepare('DELETE FROM study_group_members WHERE user_id = ?')->execute([$uid]);
+        $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
+        respond(['ok' => true, 'deleted_user_id' => $uid]);
+    }
+
+    if ($action === 'admin_create_group') {
+        $name = trim(preg_replace('/\s+/', ' ', (string)($input['name'] ?? '')));
+        if (strlen($name) < 2 || strlen($name) > 40) {
+            respond(['ok' => false, 'error' => 'Group name must be 2–40 characters.'], 400);
+        }
+        try {
+            $ins = $pdo->prepare('INSERT INTO study_groups (name, created_at) VALUES (?, ?)');
+            $ins->execute([$name, date('c')]);
+            respond(['ok' => true, 'id' => (int)$pdo->lastInsertId(), 'name' => $name]);
+        } catch (Throwable $e) {
+            respond(['ok' => false, 'error' => 'A group with that name already exists.'], 409);
+        }
+    }
+
+    if ($action === 'admin_delete_group') {
+        $gid = (int)($input['group_id'] ?? 0);
+        $pdo->prepare('DELETE FROM study_group_members WHERE group_id = ?')->execute([$gid]);
+        $pdo->prepare('DELETE FROM study_groups WHERE id = ?')->execute([$gid]);
+        respond(['ok' => true, 'deleted_group_id' => $gid]);
+    }
+
+    if ($action === 'admin_assign_group') {
+        $uid = (int)($input['user_id'] ?? 0);
+        $gid = (int)($input['group_id'] ?? 0);
+        $member = !empty($input['member']);
+        if ($uid <= 0 || $gid <= 0) {
+            respond(['ok' => false, 'error' => 'Invalid user or group.'], 400);
+        }
+        if ($member) {
+            $ins = $pdo->prepare('INSERT OR IGNORE INTO study_group_members (group_id, user_id, joined_at) VALUES (?, ?, ?)');
+            $ins->execute([$gid, $uid, date('c')]);
+        } else {
+            $del = $pdo->prepare('DELETE FROM study_group_members WHERE group_id = ? AND user_id = ?');
+            $del->execute([$gid, $uid]);
+        }
+        respond(['ok' => true]);
+    }
+
+    respond(['ok' => false, 'error' => 'Unknown admin action.'], 400);
 }
 
 // --- GET ?action=verse&ref=...&translation=web|kjv ---

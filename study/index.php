@@ -138,6 +138,8 @@ $v = urlencode(WOODSON_VERSION);
                     </div>
                 </div>
 
+                <div class="filter-pills" id="leaderboardGroupPills" style="margin-top:0.75rem;" hidden></div>
+
                 <div class="leaderboard-card" id="leaderboardList" style="margin-top:0.9rem;">
                     <p class="leaderboard-empty">Loading leaderboard...</p>
                 </div>
@@ -233,6 +235,23 @@ $v = urlencode(WOODSON_VERSION);
                         </div>
                     </div>
                     <p class="reminder-status" id="reminderStatusText">Reminders are currently off.</p>
+                </div>
+
+                <!-- ADMIN PANEL (ONLY VISIBLE TO pyledw) -->
+                <div id="adminPanelWrap" hidden>
+                    <div class="section-label" style="margin-top:1.35rem;">Admin Controls (pyledw)</div>
+                    <div class="admin-card">
+                        <h3 class="admin-subhead">Groups</h3>
+                        <form id="adminCreateGroupForm" class="admin-inline-form">
+                            <input type="text" id="adminNewGroupName" maxlength="40" required placeholder="New group name (e.g. Youth, Adults)">
+                            <button type="submit" class="btn-cta btn-cta-primary">Create Group</button>
+                        </form>
+                        <div class="admin-group-list" id="adminGroupList"></div>
+
+                        <h3 class="admin-subhead" style="margin-top:1rem;">Users &amp; Scores</h3>
+                        <p class="admin-status" id="adminStatusMsg" hidden></p>
+                        <div class="admin-user-list" id="adminUserList"></div>
+                    </div>
                 </div>
             </section>
         </main>

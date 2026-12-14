@@ -2669,3 +2669,113 @@ html, body {
     font-weight: 700;
     color: var(--ink-soft);
 }
+
+
+/* ==========================================================================
+   ADMIN PANEL (ONLY VISIBLE TO pyledw)
+   ========================================================================== */
+.admin-card {
+    background: var(--surface);
+    border: 1.5px solid var(--navy);
+    border-radius: var(--radius-md);
+    padding: 1rem 1.1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.admin-subhead {
+    margin: 0;
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: var(--navy);
+}
+
+.admin-inline-form {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.admin-inline-form input {
+    flex: 1 1 180px;
+    padding: 0.5rem 0.75rem;
+    border-radius: 10px;
+    border: 1.5px solid var(--rule);
+    background: var(--bg-app);
+    font: inherit;
+    font-size: 0.88rem;
+}
+
+.admin-inline-form .btn-cta {
+    width: auto;
+    padding: 0.5rem 0.9rem;
+}
+
+.admin-group-list,
+.admin-user-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.admin-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.7rem 0.8rem;
+    border-radius: 10px;
+    background: var(--bg-app);
+    border: 1px solid var(--rule);
+}
+
+.admin-row-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.admin-row-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.admin-xp-input {
+    width: 96px;
+    padding: 0.35rem 0.55rem;
+    border-radius: 8px;
+    border: 1.5px solid var(--rule);
+    background: var(--surface);
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 700;
+}
+
+.admin-mini-btn {
+    padding: 0.35rem 0.65rem;
+    border-radius: 8px;
+    border: 1.5px solid var(--rule);
+    background: var(--surface);
+    color: var(--navy);
+    font: inherit;
+    font-size: 0.76rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+.admin-mini-btn.is-danger {
+    color: #be123c;
+    border-color: #fecdd3;
+    background: #fff1f2;
+}
+
+.admin-status {
+    margin: 0;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--green);
+}

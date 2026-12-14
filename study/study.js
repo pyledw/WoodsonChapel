@@ -409,21 +409,57 @@
     }
 
     // --- Overall Leaderboard (ALL tracked users) ---
+    var selectedLeaderboardGroupId = 0;
+
     function loadLeaderboard() {
         var box = document.getElementById('leaderboardList');
         var meta = document.getElementById('leaderboardTotalMeta');
+        var pillsWrap = document.getElementById('leaderboardGroupPills');
         if (!box) return;
 
-        fetch('api.php?action=leaderboard', { credentials: 'same-origin' })
+        var url = 'api.php?action=leaderboard' + (selectedLeaderboardGroupId > 0 ? ('&group_id=' + selectedLeaderboardGroupId) : '');
+        fetch(url, { credentials: 'same-origin' })
             .then(function (r) { return r.json(); })
             .then(function (res) {
+                if (pillsWrap && res && res.ok) {
+                    var avail = Array.isArray(res.availableGroups) ? res.availableGroups : [];
+                    if (avail.length > 0) {
+                        pillsWrap.hidden = false;
+                        pillsWrap.innerHTML = '';
+                        var allBtn = document.createElement('button');
+                        allBtn.type = 'button';
+                        allBtn.className = 'filter-pill' + (selectedLeaderboardGroupId === 0 ? ' is-active' : '');
+                        allBtn.textContent = 'Overall';
+                        allBtn.addEventListener('click', function () {
+                            selectedLeaderboardGroupId = 0;
+                            loadLeaderboard();
+                        });
+                        pillsWrap.appendChild(allBtn);
+
+                        avail.forEach(function (g) {
+                            var gBtn = document.createElement('button');
+                            gBtn.type = 'button';
+                            gBtn.className = 'filter-pill' + (selectedLeaderboardGroupId === g.id ? ' is-active' : '');
+                            gBtn.textContent = g.name;
+                            gBtn.addEventListener('click', function () {
+                                selectedLeaderboardGroupId = g.id;
+                                loadLeaderboard();
+                            });
+                            pillsWrap.appendChild(gBtn);
+                        });
+                    } else {
+                        pillsWrap.hidden = true;
+                    }
+                }
+
                 if (!res || !res.ok || !res.leaders || !res.leaders.length) {
-                    if (meta) meta.textContent = 'No tracked learners yet — sign in with Google to be #1!';
-                    box.innerHTML = '<p class="leaderboard-empty">Sign in with Google and earn XP to appear on the overall leaderboard!</p>';
+                    if (meta) meta.textContent = res && res.groupName ? ('Group: ' + res.groupName + ' · No members with XP yet.') : 'No tracked learners yet — sign in to be #1!';
+                    box.innerHTML = '<p class="leaderboard-empty">Sign in and earn XP to appear on this leaderboard!</p>';
                     return;
                 }
                 if (meta) {
-                    meta.textContent = 'Showing all ' + res.totalUsers + ' tracked learner' + (res.totalUsers === 1 ? '' : 's') + ' ranked by overall XP.';
+                    var scopeText = res.groupName ? ('Group: ' + res.groupName + ' · ') : 'Overall · ';
+                    meta.textContent = scopeText + res.totalUsers + ' tracked learner' + (res.totalUsers === 1 ? '' : 's') + ' ranked by XP.';
                 }
                 box.innerHTML = '';
                 res.leaders.forEach(function (row) {
@@ -684,6 +720,13 @@
         toggleClass('badgeStreak5', 'is-earned', progress.bestStreak >= 5);
         toggleClass('badgePerfect', 'is-earned', progress.perfectRounds >= 1);
         toggleClass('badgeBooks', 'is-earned', (progress.booksSorted + progress.booksStudied.length) >= 10);
+
+        var adminWrap = document.getElementById('adminPanelWrap');
+        if (adminWrap) {
+            var isAdmin = !!(authUser && (authUser.isAdmin || String(authUser.username || '').toLowerCase() === 'pyledw'));
+            adminWrap.hidden = !isAdmin;
+            if (isAdmin) loadAdminOverview();
+        }
 
         renderUnitList();
         updateDailyModeHighlights();
@@ -2201,6 +2244,166 @@
         document.addEventListener('visibilitychange', function () {
             if (!document.hidden) checkDueReminder();
         });
+    }
+
+    // =========================================================================
+    // ADMIN PANEL (pyledw ONLY: GROUPS, SCORE ADJUSTMENTS, USER DELETION)
+    // =========================================================================
+    var adminCreateGroupForm = document.getElementById('adminCreateGroupForm');
+    if (adminCreateGroupForm) {
+        adminCreateGroupForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var inp = document.getElementById('adminNewGroupName');
+            var name = (inp ? inp.value : '').trim();
+            if (!name) return;
+            fetch('api.php?action=admin_create_group', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: name })
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (res && res.ok) {
+                    if (inp) inp.value = '';
+                    setAdminStatus('Group "' + res.name + '" created.');
+                    loadAdminOverview();
+                    loadLeaderboard();
+                } else {
+                    setAdminStatus((res && res.error) || 'Could not create group.');
+                }
+            });
+        });
+    }
+
+    function setAdminStatus(msg) {
+        var el = document.getElementById('adminStatusMsg');
+        if (!el) return;
+        el.textContent = msg;
+        el.hidden = !msg;
+    }
+
+    function loadAdminOverview() {
+        var gList = document.getElementById('adminGroupList');
+        var uList = document.getElementById('adminUserList');
+        if (!gList || !uList) return;
+        fetch('api.php?action=admin_overview', { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (!res || !res.ok) return;
+                var groups = res.groups || [];
+                var users = res.users || [];
+
+                gList.innerHTML = '';
+                if (groups.length === 0) {
+                    gList.innerHTML = '<p style="margin:0; font-size:0.82rem; color:var(--ink-soft);">No groups yet.</p>';
+                } else {
+                    groups.forEach(function (g) {
+                        var row = document.createElement('div');
+                        row.className = 'admin-row';
+                        row.innerHTML =
+                            '<div class="admin-row-head">' +
+                                '<strong>' + escapeHtml(g.name) + ' <span style="font-weight:600; color:var(--ink-soft);">(' + g.memberCount + ' members)</span></strong>' +
+                                '<button type="button" class="admin-mini-btn is-danger">Delete Group</button>' +
+                            '</div>';
+                        row.querySelector('button').addEventListener('click', function () {
+                            if (!confirm('Delete group "' + g.name + '"?')) return;
+                            fetch('api.php?action=admin_delete_group', {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ group_id: g.id })
+                            }).then(function () {
+                                setAdminStatus('Deleted group "' + g.name + '".');
+                                loadAdminOverview();
+                                loadLeaderboard();
+                            });
+                        });
+                        gList.appendChild(row);
+                    });
+                }
+
+                uList.innerHTML = '';
+                users.forEach(function (u) {
+                    var row = document.createElement('div');
+                    row.className = 'admin-row';
+                    var memberIds = (u.groups || []).map(function (g) { return g.id; });
+                    var groupChecks = groups.map(function (g) {
+                        var inG = memberIds.indexOf(g.id) !== -1;
+                        return '<button type="button" class="admin-mini-btn" data-gid="' + g.id + '" data-in="' + (inG ? '1' : '0') + '">' +
+                            (inG ? '&#10003; ' : '+ ') + escapeHtml(g.name) + '</button>';
+                    }).join('');
+
+                    row.innerHTML =
+                        '<div class="admin-row-head">' +
+                            '<span><strong>' + escapeHtml(u.displayName) + '</strong> <small style="color:var(--ink-soft);">@' + escapeHtml(u.username) + '</small></span>' +
+                            (u.isAdmin ? '<span class="pill-tag">Admin</span>' : '<button type="button" class="admin-mini-btn is-danger" data-del="1">Delete User</button>') +
+                        '</div>' +
+                        '<div class="admin-row-controls">' +
+                            '<label style="font-size:0.78rem; font-weight:700;">XP:</label>' +
+                            '<input type="number" class="admin-xp-input" min="0" max="500000" value="' + u.xp + '">' +
+                            '<button type="button" class="admin-mini-btn" data-save-xp="1">Save XP</button>' +
+                            groupChecks +
+                        '</div>';
+
+                    var saveXpBtn = row.querySelector('[data-save-xp]');
+                    var xpInput = row.querySelector('.admin-xp-input');
+                    if (saveXpBtn && xpInput) {
+                        saveXpBtn.addEventListener('click', function () {
+                            var val = parseInt(xpInput.value, 10) || 0;
+                            fetch('api.php?action=admin_adjust_score', {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ user_id: u.id, xp: val })
+                            }).then(function (r) { return r.json(); }).then(function (out) {
+                                if (out && out.ok) {
+                                    setAdminStatus('Updated ' + u.displayName + ' to ' + out.xp + ' XP.');
+                                    loadLeaderboard();
+                                }
+                            });
+                        });
+                    }
+
+                    var delBtn = row.querySelector('[data-del]');
+                    if (delBtn) {
+                        delBtn.addEventListener('click', function () {
+                            if (!confirm('Delete user @' + u.username + ' permanently?')) return;
+                            fetch('api.php?action=admin_delete_user', {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ user_id: u.id })
+                            }).then(function (r) { return r.json(); }).then(function (out) {
+                                if (out && out.ok) {
+                                    setAdminStatus('Deleted user @' + u.username + '.');
+                                    loadAdminOverview();
+                                    loadLeaderboard();
+                                }
+                            });
+                        });
+                    }
+
+                    row.querySelectorAll('[data-gid]').forEach(function (gBtn) {
+                        gBtn.addEventListener('click', function () {
+                            var gid = parseInt(gBtn.getAttribute('data-gid'), 10);
+                            var currentlyIn = gBtn.getAttribute('data-in') === '1';
+                            fetch('api.php?action=admin_assign_group', {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ user_id: u.id, group_id: gid, member: !currentlyIn })
+                            }).then(function () {
+                                setAdminStatus((currentlyIn ? 'Removed ' : 'Added ') + u.displayName + ' ' + (currentlyIn ? 'from' : 'to') + ' group.');
+                                loadAdminOverview();
+                                loadLeaderboard();
+                            });
+                        });
+                    });
+
+                    uList.appendChild(row);
+                });
+            });
     }
 
     // --- Init ---
