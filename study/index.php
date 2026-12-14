@@ -162,9 +162,8 @@ $v = urlencode(WOODSON_VERSION);
                 <div class="mail-compose-card" id="mailComposeCard" style="margin-top:0.9rem;">
                     <h3 class="admin-subhead">Send a Message</h3>
                     <form id="mailSendForm" class="admin-push-form" style="margin-top:0.5rem;">
-                        <select id="mailRecipientSelect" class="study-select" required aria-label="Select recipient">
-                            <option value="">Choose a recipient...</option>
-                        </select>
+                        <input type="text" id="mailRecipientInput" list="mailRecipientDatalist" autocomplete="off" required placeholder="To: start typing a name or @username...">
+                        <datalist id="mailRecipientDatalist"></datalist>
                         <input type="text" id="mailSubjectInput" maxlength="100" placeholder="Subject (optional)">
                         <textarea id="mailBodyInput" rows="3" maxlength="1000" required placeholder="Write your message..."></textarea>
                         <button type="submit" class="btn-cta btn-cta-primary" id="mailSendBtn">Send Message</button>
@@ -172,8 +171,11 @@ $v = urlencode(WOODSON_VERSION);
                     <p class="admin-status" id="mailSendStatus" hidden style="margin-top:0.45rem;"></p>
                 </div>
 
-                <div class="section-label" style="margin-top:1.15rem;">Inbox</div>
-                <div class="mail-list" id="mailboxList">
+                <div class="filter-pills" id="mailboxViewPills" style="margin-top:1.1rem;">
+                    <button type="button" class="filter-pill is-active" data-mview="inbox">Inbox</button>
+                    <button type="button" class="filter-pill" data-mview="sent">Sent</button>
+                </div>
+                <div class="mail-list" id="mailboxList" style="margin-top:0.65rem;">
                     <p class="leaderboard-empty">Sign in to view and send messages.</p>
                 </div>
             </section>

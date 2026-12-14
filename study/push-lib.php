@@ -59,7 +59,7 @@ function woodson_send_push_batch(PDO $pdo, string $dataDir, array $subRows, stri
         'body' => $body,
         'url' => $url,
         'icon' => '/assets/img/pwa-192.png',
-        'badge' => '/assets/img/favicon-32.png',
+        'badge' => '/assets/img/logo-white.png',
     ], JSON_UNESCAPED_UNICODE);
 
     foreach ($subRows as $row) {

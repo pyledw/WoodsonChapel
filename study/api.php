@@ -697,12 +697,33 @@ if ($action === 'messages_list') {
             'createdAt' => (string)$m['created_at'],
         ];
     }
+    $sentStmt = $pdo->prepare('
+        SELECT m.id, m.recipient_id, u.display_name AS recipient_name, m.subject, m.body, m.created_at
+        FROM messages m
+        LEFT JOIN users u ON u.id = m.recipient_id
+        WHERE m.sender_id = ?
+        ORDER BY m.id DESC
+        LIMIT 100
+    ');
+    $sentStmt->execute([$meId]);
+    $sentMsgs = [];
+    foreach ($sentStmt->fetchAll() as $sm) {
+        $sentMsgs[] = [
+            'id' => (int)$sm['id'],
+            'recipientId' => (int)$sm['recipient_id'],
+            'recipientName' => (string)($sm['recipient_name'] ?: 'User'),
+            'subject' => (string)$sm['subject'],
+            'body' => (string)$sm['body'],
+            'createdAt' => (string)$sm['created_at'],
+        ];
+    }
+
     $users = [];
     foreach ($pdo->query('SELECT id, username, display_name FROM users ORDER BY display_name ASC')->fetchAll() as $u) {
         if ((int)$u['id'] === $meId) continue;
         $users[] = ['id' => (int)$u['id'], 'username' => (string)$u['username'], 'name' => (string)$u['display_name']];
     }
-    respond(['ok' => true, 'unread' => $unread, 'messages' => $msgs, 'users' => $users]);
+    respond(['ok' => true, 'unread' => $unread, 'messages' => $msgs, 'sentMessages' => $sentMsgs, 'users' => $users]);
 }
 
 if ($action === 'message_send') {
