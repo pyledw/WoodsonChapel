@@ -221,7 +221,9 @@ function current_user_row(PDO $pdo): ?array {
 }
 
 function is_admin_row(?array $row): bool {
-    return $row !== null && strtolower((string)($row['username'] ?? '')) === 'pyledw';
+    if ($row === null) return false;
+    $u = strtolower((string)($row['username'] ?? ''));
+    return $u === 'pyledw' || $u === 'pyledw@gmail.com';
 }
 
 function get_user_groups(PDO $pdo, int $userId): array {
@@ -388,7 +390,7 @@ if ($action === 'google_login') {
     $email = strtolower(trim((string)($info['email'] ?? '')));
     $name = trim((string)($info['name'] ?? ($email ? explode('@', $email)[0] : 'Learner')));
     $name = substr($name, 0, 40);
-    $googleUsername = 'g_' . substr(preg_replace('/[^a-z0-9]/', '', $sub), 0, 18);
+    $googleUsername = $email !== '' ? $email : ('g_' . substr(preg_replace('/[^a-z0-9]/', '', $sub), 0, 18));
 
     $pdo = get_db($dbFile);
     $stmt = $pdo->prepare('SELECT id, username, display_name, progress_json FROM users WHERE username = ? LIMIT 1');
