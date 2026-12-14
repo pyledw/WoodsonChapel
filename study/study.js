@@ -1607,23 +1607,19 @@
                 var packSlice = levelPool.slice(startIdx, startIdx + PACK_SIZE);
                 quizQueue = shuffle(packSlice);
             } else {
-                // Quick Mix adapts to the user's current level/progress (Easy -> Medium -> Hard -> Expert)
-                var playerLv = getLevelInfo(progress.xp).level;
-                var adaptiveTier = playerLv >= 6 ? 4 : (playerLv >= 4 ? 3 : (playerLv >= 2 ? 2 : 1));
-                var seenQMap = {};
-                (progress.answeredCorrectIds || []).forEach(function (id) { seenQMap[id] = true; });
-                var adaptiveOrdered = tieredPool.slice().sort(function (a, b) {
-                    var aSeen = (a.id && seenQMap[a.id]) ? 1 : 0;
-                    var bSeen = (b.id && seenQMap[b.id]) ? 1 : 0;
-                    if (aSeen !== bSeen) return aSeen - bSeen;
-                    var da = Math.abs((a.tier || 1) - adaptiveTier);
-                    var db = Math.abs((b.tier || 1) - adaptiveTier);
-                    if (da !== db) return da - db;
-                    return Math.random() - 0.5;
+                // Quick Mix: strictly cap at the highest difficulty tier the user has unlocked in ANY category,
+                // and pick a truly random mix of 10 questions (preferring unseen first).
+                var maxUnlockedTier = 1;
+                UNIT_META.forEach(function (u) {
+                    if (isLevelUnlocked(u.id, 3)) maxUnlockedTier = Math.max(maxUnlockedTier, 4);
+                    else if (isLevelUnlocked(u.id, 2)) maxUnlockedTier = Math.max(maxUnlockedTier, 3);
+                    else if (isLevelUnlocked(u.id, 1)) maxUnlockedTier = Math.max(maxUnlockedTier, 2);
                 });
-                quizQueue = adaptiveOrdered.slice(0, count).sort(function (a, b) {
-                    return (a.tier || 1) - (b.tier || 1);
+                var eligiblePool = tieredPool.filter(function (q) {
+                    return (q.tier || 2) <= maxUnlockedTier;
                 });
+                if (eligiblePool.length < count) eligiblePool = tieredPool;
+                quizQueue = shuffle(preferUnseenQuestions(eligiblePool, count));
             }
         }
 
