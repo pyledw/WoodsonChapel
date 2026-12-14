@@ -164,6 +164,13 @@ function get_db(string $dbFile): PDO {
                 created_at TEXT NOT NULL
             )
         ');
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS rate_limits (
+                k TEXT PRIMARY KEY,
+                count INTEGER NOT NULL,
+                reset_at INTEGER NOT NULL
+            )
+        ');
         return $pdo;
     } catch (Throwable $e) {
         respond(['ok' => false, 'error' => 'Database initialization failed.'], 500);
@@ -265,9 +272,41 @@ function format_user_payload(array $row, ?PDO $pdo = null): array {
     ];
 }
 
+function client_ip(): string {
+    $xff = trim((string)($_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['REMOTE_ADDR'] ?? 'unknown'));
+    if (strpos($xff, ',') !== false) $xff = trim(explode(',', $xff)[0]);
+    return substr($xff, 0, 64);
+}
+
+function enforce_rate_limit(PDO $pdo, string $bucket, int $max, int $windowSec): void {
+    $now = time();
+    $stmt = $pdo->prepare('SELECT count, reset_at FROM rate_limits WHERE k = ? LIMIT 1');
+    $stmt->execute([$bucket]);
+    $row = $stmt->fetch();
+    if (!$row || (int)$row['reset_at'] <= $now) {
+        $pdo->prepare('INSERT OR REPLACE INTO rate_limits (k, count, reset_at) VALUES (?, 1, ?)')
+            ->execute([$bucket, $now + $windowSec]);
+        return;
+    }
+    $count = (int)$row['count'] + 1;
+    if ($count > $max) {
+        respond(['ok' => false, 'error' => 'Too many requests. Please wait a moment and try again.'], 429);
+    }
+    $pdo->prepare('UPDATE rate_limits SET count = ? WHERE k = ?')->execute([$count, $bucket]);
+}
+
 $action = $_GET['action'] ?? '';
 $input = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Same-origin CSRF defense-in-depth on all POST endpoints
+    $origin = trim((string)($_SERVER['HTTP_ORIGIN'] ?? ''));
+    if ($origin !== '') {
+        $origHost = strtolower((string)(parse_url($origin, PHP_URL_HOST) ?? ''));
+        $reqHost = strtolower(explode(':', (string)($_SERVER['HTTP_HOST'] ?? ''))[0]);
+        if ($origHost === '' || $reqHost === '' || $origHost !== $reqHost) {
+            respond(['ok' => false, 'error' => 'Cross-origin POST blocked.'], 403);
+        }
+    }
     $rawBody = file_get_contents('php://input');
     $parsed = json_decode($rawBody ?: '', true);
     if (is_array($parsed)) {
@@ -299,6 +338,7 @@ if ($action === 'register') {
     }
 
     $pdo = get_db($dbFile);
+    enforce_rate_limit($pdo, 'register:' . client_ip(), 6, 900);
     $check = $pdo->prepare('SELECT id FROM users WHERE username = ? OR (? != "" AND lower(email) = lower(?)) LIMIT 1');
     $check->execute([$username, $email, $email]);
     if ($check->fetch()) {
@@ -348,6 +388,7 @@ if ($action === 'login') {
     }
 
     $pdo = get_db($dbFile);
+    enforce_rate_limit($pdo, 'login:' . client_ip(), 12, 300);
     $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, password_hash, progress_json FROM users WHERE username = ? OR (email != "" AND lower(email) = lower(?)) LIMIT 1');
     $stmt->execute([$identifier, $identifier]);
     $row = $stmt->fetch();
@@ -392,7 +433,8 @@ if ($action === 'google_login') {
     curl_close($ch);
 
     $info = json_decode((string)$resp, true);
-    if ($httpCode !== 200 || !is_array($info) || ($info['aud'] ?? '') !== $clientId || empty($info['sub'])) {
+    $emailVerified = ($info['email_verified'] ?? '') === 'true' || ($info['email_verified'] ?? false) === true;
+    if ($httpCode !== 200 || !is_array($info) || ($info['aud'] ?? '') !== $clientId || empty($info['sub']) || !$emailVerified) {
         respond(['ok' => false, 'error' => 'Google token verification failed.'], 401);
     }
 
@@ -530,6 +572,12 @@ if ($action === 'save') {
     }
 
     $clean = sanitize_progress($raw);
+    // Guard against client-side XP tampering (cap gain per save to +250 XP)
+    $existingProg = decode_progress((string)$row['progress_json']);
+    $maxAllowedXp = ((int)$existingProg['xp']) + 250;
+    if ($clean['xp'] > $maxAllowedXp) {
+        $clean['xp'] = $maxAllowedXp;
+    }
     $stmt = $pdo->prepare('UPDATE users SET progress_json = ?, updated_at = ? WHERE id = ?');
     $stmt->execute([json_encode($clean, JSON_UNESCAPED_UNICODE), date('c'), (int)$row['id']]);
 
@@ -884,6 +932,7 @@ if ($action === 'message_send') {
     if (!$meRow) {
         respond(['ok' => false, 'error' => 'Sign in to send messages.'], 401);
     }
+    enforce_rate_limit($pdo, 'msg:' . (int)$meRow['id'], 25, 300);
     $recipientId = (int)($input['recipient_id'] ?? 0);
     $subject = trim((string)($input['subject'] ?? 'Message'));
     $body = trim((string)($input['body'] ?? ''));
@@ -1086,6 +1135,7 @@ if ($action === 'push_unsubscribe') {
         respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
     }
     $pdo = get_db($dbFile);
+    enforce_rate_limit($pdo, 'pushtest:' . client_ip(), 5, 300);
     $endpoint = (string)($input['endpoint'] ?? '');
     if ($endpoint !== '') {
         $pdo->prepare('DELETE FROM push_subscriptions WHERE endpoint = ?')->execute([$endpoint]);
@@ -1098,6 +1148,7 @@ if ($action === 'push_test') {
         respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
     }
     $pdo = get_db($dbFile);
+    enforce_rate_limit($pdo, 'pushtest:' . client_ip(), 5, 300);
     $endpoint = (string)($input['endpoint'] ?? '');
     $stmt = $pdo->prepare('SELECT * FROM push_subscriptions WHERE endpoint = ? LIMIT 1');
     $stmt->execute([$endpoint]);
