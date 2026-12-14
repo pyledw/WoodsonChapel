@@ -3074,7 +3074,61 @@
         });
     }
 
+    // --- Google Sign-In (auto-enabled when GOOGLE_CLIENT_ID is set) ---
+    function initGoogleSignIn() {
+        var wrap = document.getElementById('googleSignInWrap');
+        if (!wrap) return;
+        var clientId = wrap.getAttribute('data-client-id');
+        if (!clientId) return;
+
+        function tryRender() {
+            if (!window.google || !window.google.accounts || !window.google.accounts.id) {
+                setTimeout(tryRender, 250);
+                return;
+            }
+            window.google.accounts.id.initialize({
+                client_id: clientId,
+                callback: function (response) {
+                    if (!response || !response.credential) return;
+                    fetch('api.php?action=google_login', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ credential: response.credential, progress: progress })
+                    })
+                    .then(function (r) { return r.json(); })
+                    .then(function (res) {
+                        if (!res || !res.ok) {
+                            showLoginError((res && res.error) || 'Google Sign-In failed.');
+                            return;
+                        }
+                        authUser = res.user;
+                        progress = Object.assign(defaultProgress(), res.progress || {});
+                        if (!Array.isArray(progress.completedUnits)) progress.completedUnits = [];
+                        if (!Array.isArray(progress.booksStudied)) progress.booksStudied = [];
+                        saveGuestLocal();
+                        renderAllProgress();
+                        closeLoginModal();
+                        ensurePushSubscribedOnLogin();
+                        loadMailbox();
+                    })
+                    .catch(function () {
+                        showLoginError('Connection error during Google Sign-In.');
+                    });
+                }
+            });
+            window.google.accounts.id.renderButton(wrap, {
+                theme: 'outline',
+                size: 'large',
+                width: 280,
+                text: 'continue_with'
+            });
+        }
+        tryRender();
+    }
+
     // --- Init ---
+    initGoogleSignIn();
     initStudyControls();
     initStudyReminders();
     startSorterRound();

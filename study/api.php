@@ -354,6 +354,74 @@ if ($action === 'login') {
     ]);
 }
 
+// --- POST ?action=google_login ---
+if ($action === 'google_login') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
+    }
+    $clientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
+    if ($clientId === '') {
+        respond(['ok' => false, 'error' => 'Google Sign-In is not configured on this server.'], 503);
+    }
+    $credential = trim((string)($input['credential'] ?? ''));
+    if ($credential === '') {
+        respond(['ok' => false, 'error' => 'Missing Google credential.'], 400);
+    }
+
+    $verifyUrl = 'https://oauth2.googleapis.com/tokeninfo?id_token=' . urlencode($credential);
+    $ch = curl_init($verifyUrl);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 8,
+        CURLOPT_SSL_VERIFYPEER => true,
+    ]);
+    $resp = curl_exec($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    $info = json_decode((string)$resp, true);
+    if ($httpCode !== 200 || !is_array($info) || ($info['aud'] ?? '') !== $clientId || empty($info['sub'])) {
+        respond(['ok' => false, 'error' => 'Google token verification failed.'], 401);
+    }
+
+    $sub = (string)$info['sub'];
+    $email = strtolower(trim((string)($info['email'] ?? '')));
+    $name = trim((string)($info['name'] ?? ($email ? explode('@', $email)[0] : 'Learner')));
+    $name = substr($name, 0, 40);
+    $googleUsername = 'g_' . substr(preg_replace('/[^a-z0-9]/', '', $sub), 0, 18);
+
+    $pdo = get_db($dbFile);
+    $stmt = $pdo->prepare('SELECT id, username, display_name, progress_json FROM users WHERE username = ? LIMIT 1');
+    $stmt->execute([$googleUsername]);
+    $row = $stmt->fetch();
+
+    if (!$row) {
+        $initialProg = isset($input['progress']) && is_array($input['progress'])
+            ? sanitize_progress($input['progress'])
+            : default_progress();
+        $now = date('c');
+        $randHash = hash_password_secure(bin2hex(random_bytes(24)));
+        $ins = $pdo->prepare('INSERT INTO users (username, display_name, password_hash, progress_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)');
+        $ins->execute([$googleUsername, $name ?: 'Learner', $randHash, json_encode($initialProg, JSON_UNESCAPED_UNICODE), $now, $now]);
+        $newId = (int)$pdo->lastInsertId();
+        $row = [
+            'id' => $newId,
+            'username' => $googleUsername,
+            'display_name' => $name ?: 'Learner',
+            'progress_json' => json_encode($initialProg, JSON_UNESCAPED_UNICODE),
+        ];
+    }
+
+    session_regenerate_id(true);
+    $_SESSION['study_user_id'] = (int)$row['id'];
+
+    respond([
+        'ok' => true,
+        'user' => format_user_payload($row, $pdo),
+        'progress' => decode_progress((string)$row['progress_json']),
+    ]);
+}
+
 // --- POST/GET ?action=logout ---
 if ($action === 'logout') {
     $_SESSION = [];

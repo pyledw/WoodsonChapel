@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../partials/version.php';
 $v = urlencode(WOODSON_VERSION);
+$googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -457,6 +458,12 @@ $v = urlencode(WOODSON_VERSION);
                     Sign In
                 </button>
             </form>
+
+            <?php if ($googleClientId !== ''): ?>
+            <div class="google-auth-divider" style="margin:0.75rem 0 0.55rem; font-size:0.78rem; color:var(--ink-soft); text-align:center;">— or —</div>
+            <div id="googleSignInWrap" data-client-id="<?= htmlspecialchars($googleClientId, ENT_QUOTES, 'UTF-8') ?>" style="display:flex; justify-content:center; margin-bottom:0.5rem;"></div>
+            <script src="https://accounts.google.com/gsi/client" async defer></script>
+            <?php endif; ?>
 
             <p class="auth-switch-hint">
                 <span id="authSwitchPrompt">Don't have an account?</span>

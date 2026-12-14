@@ -5,6 +5,8 @@ services:
     restart: unless-stopped
     ports:
       - "${PORT:-8080}:80"
+    environment:
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
     volumes:
       # Persist SQLite user credentials, progress, and cached Bible verses
       - woodson_study_data:/var/www/html/study/data
