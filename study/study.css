@@ -2903,3 +2903,88 @@ html, body {
     font: inherit;
     font-size: 0.88rem;
 }
+
+
+/* ==========================================================================
+   IN-APP MAILBOX & UNREAD BADGE
+   ========================================================================== */
+.mail-unread-dot {
+    position: absolute;
+    top: 2px;
+    right: calc(50% - 18px);
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: #e11d48;
+    color: #fff;
+    font-size: 0.65rem;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.mail-compose-card {
+    background: var(--surface);
+    border: 1.5px solid var(--rule);
+    border-radius: var(--radius-md);
+    padding: 1rem 1.1rem;
+}
+
+.mail-compose-card textarea {
+    padding: 0.55rem 0.75rem;
+    border-radius: 10px;
+    border: 1.5px solid var(--rule);
+    background: var(--bg-app);
+    font: inherit;
+    font-size: 0.88rem;
+    resize: vertical;
+}
+
+.mail-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.mail-item {
+    background: var(--surface);
+    border: 1.5px solid var(--rule);
+    border-radius: var(--radius-md);
+    padding: 0.85rem 1rem;
+}
+
+.mail-item.is-unread {
+    border-color: var(--navy);
+    background: #f8fafc;
+}
+
+.mail-item-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.mail-item-subject {
+    font-weight: 800;
+    font-size: 0.94rem;
+    color: var(--ink);
+    margin: 0.25rem 0 0.35rem;
+}
+
+.mail-item-body {
+    margin: 0 0 0.65rem;
+    font-size: 0.88rem;
+    color: var(--ink-soft);
+    line-height: 1.45;
+    white-space: pre-wrap;
+}
+
+.mail-item-actions {
+    display: flex;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}

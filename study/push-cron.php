@@ -104,3 +104,45 @@ if ($serviceAlert) {
         }
     }
 }
+
+
+// 3. Process due Admin Scheduled Push Messages
+$hasSched = $pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND name='scheduled_pushes'")->fetch();
+if ($hasSched) {
+    $nowUtcStr = gmdate('Y-m-d H:i:s');
+    $dueStmt = $pdo->prepare("SELECT * FROM scheduled_pushes WHERE sent_at = '' AND send_at <= ?");
+    $dueStmt->execute([$nowUtcStr]);
+    $duePushes = $dueStmt->fetchAll();
+
+    foreach ($duePushes as $sp) {
+        $gid = (int)$sp['group_id'];
+        if ($gid > 0) {
+            $uStmt = $pdo->prepare('SELECT user_id FROM study_group_members WHERE group_id = ?');
+            $uStmt->execute([$gid]);
+            $rIds = array_map(fn($r) => (int)$r['user_id'], $uStmt->fetchAll());
+            $sStmt = $pdo->prepare('
+                SELECT ps.*
+                FROM push_subscriptions ps
+                INNER JOIN study_group_members m ON m.user_id = ps.user_id
+                WHERE m.group_id = ?
+            ');
+            $sStmt->execute([$gid]);
+            $targetSubs = $sStmt->fetchAll();
+        } else {
+            $rIds = array_map(fn($r) => (int)$r['id'], $pdo->query('SELECT id FROM users')->fetchAll());
+            $targetSubs = $subs;
+        }
+
+        // Deliver into recipients' Mailboxes
+        $mIns = $pdo->prepare('INSERT INTO messages (sender_id, sender_name, recipient_id, subject, body, is_read, created_at) VALUES (0, ?, ?, ?, ?, 0, ?)');
+        $nowIso = date('c');
+        foreach ($rIds as $rid) {
+            $mIns->execute(['Woodson Chapel', $rid, (string)$sp['title'], (string)$sp['body'], $nowIso]);
+        }
+
+        if ($targetSubs) {
+            woodson_send_push_batch($pdo, $dataDir, $targetSubs, (string)$sp['title'], (string)$sp['body'], '/study/?tab=mailbox');
+        }
+        $pdo->prepare('UPDATE scheduled_pushes SET sent_at = ? WHERE id = ?')->execute([$nowIso, (int)$sp['id']]);
+    }
+}

@@ -113,6 +113,29 @@ function get_db(string $dbFile): PDO {
                 updated_at TEXT NOT NULL
             )
         ');
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                sender_id INTEGER NOT NULL DEFAULT 0,
+                sender_name TEXT NOT NULL DEFAULT "Woodson Chapel",
+                recipient_id INTEGER NOT NULL,
+                subject TEXT NOT NULL DEFAULT "",
+                body TEXT NOT NULL,
+                is_read INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            )
+        ');
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS scheduled_pushes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id INTEGER NOT NULL DEFAULT 0,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                send_at TEXT NOT NULL,
+                sent_at TEXT NOT NULL DEFAULT "",
+                created_at TEXT NOT NULL
+            )
+        ');
         return $pdo;
     } catch (Throwable $e) {
         respond(['ok' => false, 'error' => 'Database initialization failed.'], 500);
@@ -584,11 +607,29 @@ if (strpos($action, 'admin_') === 0) {
         $gid = (int)($input['group_id'] ?? 0);
         $title = trim((string)($input['title'] ?? 'Woodson Chapel'));
         $body = trim((string)($input['body'] ?? ''));
-        $url = trim((string)($input['url'] ?? '/study/'));
-        if ($body === '' || strlen($body) > 300) {
-            respond(['ok' => false, 'error' => 'Message must be 1–300 characters.'], 400);
+        $url = trim((string)($input['url'] ?? '/study/?tab=mailbox'));
+        $sendAt = trim((string)($input['send_at'] ?? ''));
+        if ($body === '' || strlen($body) > 500) {
+            respond(['ok' => false, 'error' => 'Message must be 1–500 characters.'], 400);
         }
+
+        // Scheduled push for a future date/time
+        if ($sendAt !== '') {
+            $ts = strtotime($sendAt);
+            if ($ts === false) {
+                respond(['ok' => false, 'error' => 'Invalid schedule date/time.'], 400);
+            }
+            $isoAt = gmdate('Y-m-d H:i:s', $ts);
+            $ins = $pdo->prepare('INSERT INTO scheduled_pushes (group_id, title, body, send_at, created_at) VALUES (?, ?, ?, ?, ?)');
+            $ins->execute([$gid, $title ?: 'Woodson Chapel', $body, $isoAt, date('c')]);
+            respond(['ok' => true, 'scheduled' => true, 'id' => (int)$pdo->lastInsertId(), 'send_at' => $isoAt]);
+        }
+
+        // Immediate push + deliver into recipients' Mailboxes
         if ($gid > 0) {
+            $uStmt = $pdo->prepare('SELECT user_id FROM study_group_members WHERE group_id = ?');
+            $uStmt->execute([$gid]);
+            $recipientIds = array_map(fn($r) => (int)$r['user_id'], $uStmt->fetchAll());
             $stmt = $pdo->prepare('
                 SELECT ps.*
                 FROM push_subscriptions ps
@@ -598,16 +639,130 @@ if (strpos($action, 'admin_') === 0) {
             $stmt->execute([$gid]);
             $subs = $stmt->fetchAll();
         } else {
+            $recipientIds = array_map(fn($r) => (int)$r['id'], $pdo->query('SELECT id FROM users')->fetchAll());
             $subs = $pdo->query('SELECT * FROM push_subscriptions')->fetchAll();
         }
-        if (!$subs) {
-            respond(['ok' => true, 'sent' => 0, 'failed' => 0, 'message' => 'No subscribed devices found for that target.']);
+
+        $msgIns = $pdo->prepare('INSERT INTO messages (sender_id, sender_name, recipient_id, subject, body, is_read, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)');
+        $now = date('c');
+        $senderName = (string)$meRow['display_name'];
+        foreach ($recipientIds as $rid) {
+            $msgIns->execute([(int)$meRow['id'], $senderName, $rid, $title ?: 'Woodson Chapel', $body, $now]);
         }
-        $res = woodson_send_push_batch($pdo, $dataDir, $subs, $title ?: 'Woodson Chapel', $body, $url ?: '/study/');
-        respond(array_merge(['ok' => true], $res));
+
+        if (!$subs) {
+            respond(['ok' => true, 'sent' => 0, 'failed' => 0, 'deliveredToMailbox' => count($recipientIds)]);
+        }
+        $res = woodson_send_push_batch($pdo, $dataDir, $subs, $title ?: 'Woodson Chapel', $body, $url ?: '/study/?tab=mailbox');
+        respond(array_merge(['ok' => true, 'deliveredToMailbox' => count($recipientIds)], $res));
+    }
+
+    if ($action === 'admin_delete_scheduled') {
+        $sid = (int)($input['id'] ?? 0);
+        $pdo->prepare('DELETE FROM scheduled_pushes WHERE id = ?')->execute([$sid]);
+        respond(['ok' => true]);
     }
 
     respond(['ok' => false, 'error' => 'Unknown admin action.'], 400);
+}
+
+// --- IN-APP MAILBOX ENDPOINTS ---
+if ($action === 'messages_list') {
+    $pdo = get_db($dbFile);
+    $meRow = current_user_row($pdo);
+    if (!$meRow) {
+        respond(['ok' => false, 'error' => 'Sign in to view your mailbox.'], 401);
+    }
+    $meId = (int)$meRow['id'];
+    $stmt = $pdo->prepare('
+        SELECT id, sender_id, sender_name, subject, body, is_read, created_at
+        FROM messages
+        WHERE recipient_id = ?
+        ORDER BY id DESC
+        LIMIT 100
+    ');
+    $stmt->execute([$meId]);
+    $msgs = [];
+    $unread = 0;
+    foreach ($stmt->fetchAll() as $m) {
+        $isRead = (int)$m['is_read'] === 1;
+        if (!$isRead) $unread++;
+        $msgs[] = [
+            'id' => (int)$m['id'],
+            'senderId' => (int)$m['sender_id'],
+            'senderName' => (string)$m['sender_name'],
+            'subject' => (string)$m['subject'],
+            'body' => (string)$m['body'],
+            'isRead' => $isRead,
+            'createdAt' => (string)$m['created_at'],
+        ];
+    }
+    $users = [];
+    foreach ($pdo->query('SELECT id, username, display_name FROM users ORDER BY display_name ASC')->fetchAll() as $u) {
+        if ((int)$u['id'] === $meId) continue;
+        $users[] = ['id' => (int)$u['id'], 'username' => (string)$u['username'], 'name' => (string)$u['display_name']];
+    }
+    respond(['ok' => true, 'unread' => $unread, 'messages' => $msgs, 'users' => $users]);
+}
+
+if ($action === 'message_send') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
+    }
+    $pdo = get_db($dbFile);
+    $meRow = current_user_row($pdo);
+    if (!$meRow) {
+        respond(['ok' => false, 'error' => 'Sign in to send messages.'], 401);
+    }
+    $recipientId = (int)($input['recipient_id'] ?? 0);
+    $subject = trim((string)($input['subject'] ?? 'Message'));
+    $body = trim((string)($input['body'] ?? ''));
+    if ($recipientId <= 0 || $body === '' || strlen($body) > 1000) {
+        respond(['ok' => false, 'error' => 'Please select a recipient and enter a message.'], 400);
+    }
+    $rStmt = $pdo->prepare('SELECT id, display_name FROM users WHERE id = ? LIMIT 1');
+    $rStmt->execute([$recipientId]);
+    if (!$rStmt->fetch()) {
+        respond(['ok' => false, 'error' => 'Recipient not found.'], 404);
+    }
+    $senderName = (string)$meRow['display_name'];
+    $ins = $pdo->prepare('INSERT INTO messages (sender_id, sender_name, recipient_id, subject, body, is_read, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)');
+    $ins->execute([(int)$meRow['id'], $senderName, $recipientId, substr($subject ?: 'Message', 0, 100), $body, date('c')]);
+
+    // Push notification to all of the recipient's subscribed devices
+    $pStmt = $pdo->prepare('SELECT * FROM push_subscriptions WHERE user_id = ?');
+    $pStmt->execute([$recipientId]);
+    $subs = $pStmt->fetchAll();
+    if ($subs) {
+        $preview = strlen($body) > 100 ? (substr($body, 0, 97) . '...') : $body;
+        woodson_send_push_batch($pdo, $dataDir, $subs, 'Message from ' . $senderName, $preview, '/study/?tab=mailbox');
+    }
+
+    respond(['ok' => true, 'pushedDevices' => count($subs)]);
+}
+
+if ($action === 'message_mark_read') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
+    }
+    $pdo = get_db($dbFile);
+    $meRow = current_user_row($pdo);
+    if (!$meRow) respond(['ok' => false, 'error' => 'Unauthorized.'], 401);
+    $mid = (int)($input['message_id'] ?? 0);
+    $pdo->prepare('UPDATE messages SET is_read = 1 WHERE id = ? AND recipient_id = ?')->execute([$mid, (int)$meRow['id']]);
+    respond(['ok' => true]);
+}
+
+if ($action === 'message_delete') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
+    }
+    $pdo = get_db($dbFile);
+    $meRow = current_user_row($pdo);
+    if (!$meRow) respond(['ok' => false, 'error' => 'Unauthorized.'], 401);
+    $mid = (int)($input['message_id'] ?? 0);
+    $pdo->prepare('DELETE FROM messages WHERE id = ? AND recipient_id = ?')->execute([$mid, (int)$meRow['id']]);
+    respond(['ok' => true]);
 }
 
 // --- WEB PUSH ENDPOINTS (VAPID) ---

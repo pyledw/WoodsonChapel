@@ -145,6 +145,38 @@ $v = urlencode(WOODSON_VERSION);
                 </div>
             </section>
 
+            <!-- TAB 4: MAILBOX -->
+            <section class="app-view" data-view="mailbox" aria-label="Mailbox">
+                <div class="section-hero-card">
+                    <div class="leaderboard-head-row">
+                        <div>
+                            <span class="banner-eyebrow">Community Messages</span>
+                            <h2 class="section-hero-title">Mailbox</h2>
+                            <p class="section-hero-sub" id="mailboxMeta">Read announcements and message anyone in the Woodson Chapel study community.</p>
+                        </div>
+                        <button type="button" class="text-btn" id="refreshMailboxBtn">&#8635; Refresh</button>
+                    </div>
+                </div>
+
+                <div class="mail-compose-card" id="mailComposeCard" style="margin-top:0.9rem;">
+                    <h3 class="admin-subhead">Send a Message</h3>
+                    <form id="mailSendForm" class="admin-push-form" style="margin-top:0.5rem;">
+                        <select id="mailRecipientSelect" class="study-select" required aria-label="Select recipient">
+                            <option value="">Choose a recipient...</option>
+                        </select>
+                        <input type="text" id="mailSubjectInput" maxlength="100" placeholder="Subject (optional)">
+                        <textarea id="mailBodyInput" rows="3" maxlength="1000" required placeholder="Write your message..."></textarea>
+                        <button type="submit" class="btn-cta btn-cta-primary" id="mailSendBtn">Send Message</button>
+                    </form>
+                    <p class="admin-status" id="mailSendStatus" hidden style="margin-top:0.45rem;"></p>
+                </div>
+
+                <div class="section-label" style="margin-top:1.15rem;">Inbox</div>
+                <div class="mail-list" id="mailboxList">
+                    <p class="leaderboard-empty">Sign in to view and send messages.</p>
+                </div>
+            </section>
+
             <!-- TAB 5: PROFILE -->
             <section class="app-view" data-view="profile" aria-label="Your Profile">
                 <div class="profile-card">
@@ -279,8 +311,12 @@ $v = urlencode(WOODSON_VERSION);
                                 <option value="0">Everyone (All Subscribed Devices)</option>
                             </select>
                             <input type="text" id="adminPushTitle" maxlength="80" placeholder="Title (e.g. Wednesday Night Reminder)" value="Woodson Chapel">
-                            <input type="text" id="adminPushBody" maxlength="280" required placeholder="Message to push to devices...">
-                            <button type="submit" class="btn-cta btn-cta-primary">Send Push Now</button>
+                            <input type="text" id="adminPushBody" maxlength="500" required placeholder="Message to push to devices...">
+                            <label class="reminder-time-wrap" for="adminPushScheduleAt" style="font-size:0.8rem;">
+                                <span>Schedule (optional — leave blank to send now)</span>
+                                <input type="datetime-local" id="adminPushScheduleAt">
+                            </label>
+                            <button type="submit" class="btn-cta btn-cta-primary">Send / Schedule Push</button>
                         </form>
 
                         <h3 class="admin-subhead" style="margin-top:1rem;">Users &amp; Scores</h3>
@@ -291,8 +327,8 @@ $v = urlencode(WOODSON_VERSION);
             </section>
         </main>
 
-        <!-- Bottom Mobile Navigation Bar (4 Tabs) -->
-        <nav class="bottom-nav" aria-label="Study app navigation">
+        <!-- Bottom Mobile Navigation Bar (5 Tabs) -->
+        <nav class="bottom-nav bottom-nav-5" aria-label="Study app navigation">
             <button type="button" class="bottom-nav-btn is-active" data-tab="learn">
                 <span class="nav-icon" aria-hidden="true">&#127918;</span>
                 <span class="nav-label">Play</span>
@@ -304,6 +340,11 @@ $v = urlencode(WOODSON_VERSION);
             <button type="button" class="bottom-nav-btn" data-tab="leaderboard">
                 <span class="nav-icon" aria-hidden="true">&#127942;</span>
                 <span class="nav-label">Ranks</span>
+            </button>
+            <button type="button" class="bottom-nav-btn" data-tab="mailbox" style="position:relative;">
+                <span class="nav-icon" aria-hidden="true">&#128236;</span>
+                <span class="nav-label">Mail</span>
+                <span class="mail-unread-dot" id="mailUnreadBadge" hidden>0</span>
             </button>
             <button type="button" class="bottom-nav-btn" data-tab="profile">
                 <span class="nav-icon" aria-hidden="true">&#128100;</span>

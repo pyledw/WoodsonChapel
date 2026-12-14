@@ -469,6 +469,8 @@
                 saveGuestLocal();
                 renderAllProgress();
                 closeLoginModal();
+                ensurePushSubscribedOnLogin();
+                loadMailbox();
                 loadLeaderboard();
                 if (authForm) authForm.reset();
             })
@@ -2450,6 +2452,7 @@
             var gidEl = document.getElementById('adminPushTargetGroup');
             var titleEl = document.getElementById('adminPushTitle');
             var bodyEl = document.getElementById('adminPushBody');
+            var schedEl = document.getElementById('adminPushScheduleAt');
             var body = (bodyEl ? bodyEl.value : '').trim();
             if (!body) return;
             fetch('api.php?action=admin_send_push', {
@@ -2460,14 +2463,20 @@
                     group_id: parseInt(gidEl ? gidEl.value : '0', 10) || 0,
                     title: (titleEl ? titleEl.value : '').trim() || 'Woodson Chapel',
                     body: body,
-                    url: '/study/'
+                    send_at: (schedEl && schedEl.value) ? new Date(schedEl.value).toISOString() : '',
+                    url: '/study/?tab=mailbox'
                 })
             })
             .then(function (r) { return r.json(); })
             .then(function (res) {
                 if (res && res.ok) {
                     if (bodyEl) bodyEl.value = '';
-                    setAdminStatus('Push sent to ' + (res.sent || 0) + ' device(s)' + (res.failed ? (' (' + res.failed + ' failed)') : '') + '.');
+                    if (schedEl) schedEl.value = '';
+                    if (res.scheduled) {
+                        setAdminStatus('Push scheduled for ' + res.send_at + ' UTC.');
+                    } else {
+                        setAdminStatus('Delivered to ' + (res.deliveredToMailbox || 0) + ' mailbox(es) & pushed to ' + (res.sent || 0) + ' device(s).');
+                    }
                 } else {
                     setAdminStatus((res && res.error) || 'Could not send push notification.');
                 }
@@ -2616,6 +2625,196 @@
             });
     }
 
+    // =========================================================================
+    // AUTO-CHECK PUSH PERMISSION ON LOGIN / NEW DEVICE + IN-APP MAILBOX
+    // =========================================================================
+    function ensurePushSubscribedOnLogin() {
+        if (!authUser) return;
+        if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
+        if (Notification.permission === 'denied') return;
+        navigator.serviceWorker.ready.then(function (reg) {
+            return reg.pushManager.getSubscription().then(function (existing) {
+                if (existing) {
+                    var cfg = loadReminderConfig();
+                    return fetch('api.php?action=push_subscribe', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            subscription: existing.toJSON(),
+                            reminder_enabled: cfg.daily !== false,
+                            reminder_time: cfg.time || '19:00',
+                            service_reminders: cfg.service !== false,
+                            event_reminders: cfg.events !== false,
+                            tz_offset_min: new Date().getTimezoneOffset()
+                        })
+                    });
+                }
+                return Notification.requestPermission().then(function (perm) {
+                    if (perm !== 'granted') return;
+                    return fetch('api.php?action=push_vapid_key', { credentials: 'same-origin' })
+                        .then(function (r) { return r.json(); })
+                        .then(function (res) {
+                            if (!res || !res.ok || !res.publicKey) return;
+                            return reg.pushManager.subscribe({
+                                userVisibleOnly: true,
+                                applicationServerKey: urlBase64ToUint8Array(res.publicKey)
+                            });
+                        })
+                        .then(function (sub) {
+                            if (!sub) return;
+                            var cfg = loadReminderConfig();
+                            return fetch('api.php?action=push_subscribe', {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    subscription: sub.toJSON(),
+                                    reminder_enabled: cfg.daily !== false,
+                                    reminder_time: cfg.time || '19:00',
+                                    service_reminders: cfg.service !== false,
+                                    event_reminders: cfg.events !== false,
+                                    tz_offset_min: new Date().getTimezoneOffset()
+                                })
+                            });
+                        });
+                });
+            });
+        }).catch(function () {});
+    }
+
+    function loadMailbox() {
+        var listEl = document.getElementById('mailboxList');
+        var recSel = document.getElementById('mailRecipientSelect');
+        var badgeEl = document.getElementById('mailUnreadBadge');
+        if (!listEl) return;
+        if (!authUser) {
+            listEl.innerHTML = '<p class="leaderboard-empty">Sign in to read and send messages.</p>';
+            if (badgeEl) badgeEl.hidden = true;
+            return;
+        }
+        fetch('api.php?action=messages_list', { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (!res || !res.ok) return;
+                if (badgeEl) {
+                    badgeEl.textContent = String(res.unread || 0);
+                    badgeEl.hidden = !(res.unread > 0);
+                }
+                if (recSel) {
+                    var prev = recSel.value;
+                    recSel.innerHTML = '<option value="">Choose a recipient...</option>';
+                    (res.users || []).forEach(function (u) {
+                        var opt = document.createElement('option');
+                        opt.value = String(u.id);
+                        opt.textContent = u.name + ' (@' + u.username + ')';
+                        recSel.appendChild(opt);
+                    });
+                    if (prev) recSel.value = prev;
+                }
+
+                var msgs = res.messages || [];
+                listEl.innerHTML = '';
+                if (msgs.length === 0) {
+                    listEl.innerHTML = '<p class="leaderboard-empty">Your mailbox is empty.</p>';
+                    return;
+                }
+                msgs.forEach(function (m) {
+                    var card = document.createElement('article');
+                    card.className = 'mail-item' + (m.isRead ? '' : ' is-unread');
+                    var dtStr = m.createdAt ? new Date(m.createdAt).toLocaleString() : '';
+                    card.innerHTML =
+                        '<div class="mail-item-head">' +
+                            '<strong>' + escapeHtml(m.senderName) + (m.isRead ? '' : ' <span class="pill-tag">New</span>') + '</strong>' +
+                            '<small style="color:var(--ink-soft);">' + escapeHtml(dtStr) + '</small>' +
+                        '</div>' +
+                        '<div class="mail-item-subject">' + escapeHtml(m.subject || 'Message') + '</div>' +
+                        '<p class="mail-item-body">' + escapeHtml(m.body) + '</p>' +
+                        '<div class="mail-item-actions">' +
+                            (m.senderId > 0 ? '<button type="button" class="admin-mini-btn" data-reply="1">Reply</button>' : '') +
+                            (!m.isRead ? '<button type="button" class="admin-mini-btn" data-read="1">Mark Read</button>' : '') +
+                            '<button type="button" class="admin-mini-btn is-danger" data-del="1">Delete</button>' +
+                        '</div>';
+
+                    var replyBtn = card.querySelector('[data-reply]');
+                    if (replyBtn) {
+                        replyBtn.addEventListener('click', function () {
+                            if (recSel) recSel.value = String(m.senderId);
+                            var subIn = document.getElementById('mailSubjectInput');
+                            var bodyIn = document.getElementById('mailBodyInput');
+                            if (subIn) subIn.value = m.subject && m.subject.indexOf('Re:') === 0 ? m.subject : ('Re: ' + (m.subject || 'Message'));
+                            if (bodyIn) bodyIn.focus();
+                            var comp = document.getElementById('mailComposeCard');
+                            if (comp) comp.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        });
+                    }
+                    var readBtn = card.querySelector('[data-read]');
+                    if (readBtn) {
+                        readBtn.addEventListener('click', function () {
+                            fetch('api.php?action=message_mark_read', {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ message_id: m.id })
+                            }).then(loadMailbox);
+                        });
+                    }
+                    var delBtn = card.querySelector('[data-del]');
+                    if (delBtn) {
+                        delBtn.addEventListener('click', function () {
+                            fetch('api.php?action=message_delete', {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ message_id: m.id })
+                            }).then(loadMailbox);
+                        });
+                    }
+                    listEl.appendChild(card);
+                });
+            });
+    }
+
+    var mailSendForm = document.getElementById('mailSendForm');
+    if (mailSendForm) {
+        mailSendForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var recSel = document.getElementById('mailRecipientSelect');
+            var subIn = document.getElementById('mailSubjectInput');
+            var bodyIn = document.getElementById('mailBodyInput');
+            var stEl = document.getElementById('mailSendStatus');
+            var rid = parseInt(recSel ? recSel.value : '0', 10) || 0;
+            var body = (bodyIn ? bodyIn.value : '').trim();
+            if (!rid || !body) return;
+            fetch('api.php?action=message_send', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    recipient_id: rid,
+                    subject: (subIn ? subIn.value : '').trim() || 'Message',
+                    body: body
+                })
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (res && res.ok) {
+                    if (subIn) subIn.value = '';
+                    if (bodyIn) bodyIn.value = '';
+                    if (stEl) {
+                        stEl.textContent = 'Message sent!' + (res.pushedDevices > 0 ? ' (Push notification delivered)' : '');
+                        stEl.hidden = false;
+                    }
+                } else if (stEl) {
+                    stEl.textContent = (res && res.error) || 'Could not send message.';
+                    stEl.hidden = false;
+                }
+            });
+        });
+    }
+    var refreshMailBtn = document.getElementById('refreshMailboxBtn');
+    if (refreshMailBtn) refreshMailBtn.addEventListener('click', loadMailbox);
+
     // --- Init ---
     initStudyControls();
     initStudyReminders();
@@ -2623,10 +2822,19 @@
     renderCharacters();
     renderAllProgress();
 
+    // Deep-link directly to Mailbox when tapping a push notification (?tab=mailbox)
+    try {
+        var initTab = new URLSearchParams(window.location.search).get('tab');
+        if (initTab === 'mailbox') switchTab('mailbox');
+    } catch (e) {}
+
     fetchMe().then(function (res) {
         renderBooksKeyPoints();
         if (!res || !res.authenticated) {
             openLoginModal();
+        } else {
+            ensurePushSubscribedOnLogin();
+            loadMailbox();
         }
     });
 })();
