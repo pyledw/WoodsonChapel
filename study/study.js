@@ -2588,12 +2588,14 @@
                             (inG ? '&#10003; ' : '+ ') + escapeHtml(g.name) + '</button>';
                     }).join('');
 
+                    var isSelf = !!(authUser && authUser.id === u.id);
                     row.innerHTML =
                         '<div class="admin-row-head">' +
                             '<span><strong>' + escapeHtml(u.displayName) + '</strong> <small style="color:var(--ink-soft);">@' + escapeHtml(u.username) + (u.email ? (' · ' + escapeHtml(u.email)) : '') + '</small></span>' +
-                            '<div style="display:flex; gap:0.35rem; align-items:center;">' +
+                            '<div style="display:flex; gap:0.35rem; align-items:center; flex-wrap:wrap;">' +
                                 '<button type="button" class="admin-mini-btn" data-toggle-admin="1">' + (u.isAdmin ? '&#9733; Admin' : '+ Make Admin') + '</button>' +
-                                (u.isAdmin ? '' : '<button type="button" class="admin-mini-btn is-danger" data-del="1">Delete</button>') +
+                                (isSelf ? '' : '<button type="button" class="admin-mini-btn" data-merge="1">Merge Into Me</button>') +
+                                (isSelf ? '' : '<button type="button" class="admin-mini-btn is-danger" data-del="1">Delete</button>') +
                             '</div>' +
                         '</div>' +
                         '<div class="admin-row-controls">' +
@@ -2602,6 +2604,27 @@
                             '<button type="button" class="admin-mini-btn" data-save-xp="1">Save XP</button>' +
                             groupChecks +
                         '</div>';
+
+                    var mergeBtn = row.querySelector('[data-merge]');
+                    if (mergeBtn) {
+                        mergeBtn.addEventListener('click', function () {
+                            if (!confirm('Merge @' + u.username + ' into your account (@' + authUser.username + ') and delete the duplicate?')) return;
+                            fetch('api.php?action=admin_merge_users', {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ source_user_id: u.id, target_user_id: authUser.id })
+                            }).then(function (r) { return r.json(); }).then(function (out) {
+                                if (out && out.ok) {
+                                    setAdminStatus('Merged @' + u.username + ' into @' + authUser.username + '.');
+                                    loadAdminOverview();
+                                    loadLeaderboard();
+                                } else {
+                                    setAdminStatus((out && out.error) || 'Could not merge accounts.');
+                                }
+                            });
+                        });
+                    }
 
                     var adminToggleBtn = row.querySelector('[data-toggle-admin]');
                     if (adminToggleBtn) {

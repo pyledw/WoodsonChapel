@@ -3136,3 +3136,18 @@ html, body {
     font-style: italic;
     padding: 0.15rem 0.25rem;
 }
+
+
+/* Prevent Sign-In / Create Account modal from clipping off top/bottom on desktop */
+.login-overlay {
+    overflow-y: auto;
+    padding: 1rem;
+    box-sizing: border-box;
+}
+
+.login-card {
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    margin: auto;
+    box-sizing: border-box;
+}

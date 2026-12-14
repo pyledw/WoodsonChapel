@@ -730,16 +730,75 @@ if (strpos($action, 'admin_') === 0) {
 
     if ($action === 'admin_delete_user') {
         $uid = (int)($input['user_id'] ?? 0);
+        if ($uid === (int)$meRow['id']) {
+            respond(['ok' => false, 'error' => 'You cannot delete the account you are currently signed in with.'], 400);
+        }
         $stmt = $pdo->prepare('SELECT id, username FROM users WHERE id = ? LIMIT 1');
         $stmt->execute([$uid]);
         $target = $stmt->fetch();
         if (!$target) respond(['ok' => false, 'error' => 'User not found.'], 404);
-        if (strtolower((string)$target['username']) === 'pyledw') {
-            respond(['ok' => false, 'error' => 'Cannot delete the admin account.'], 400);
-        }
         $pdo->prepare('DELETE FROM study_group_members WHERE user_id = ?')->execute([$uid]);
+        $pdo->prepare('DELETE FROM push_subscriptions WHERE user_id = ?')->execute([$uid]);
         $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
         respond(['ok' => true, 'deleted_user_id' => $uid]);
+    }
+
+    if ($action === 'admin_merge_users') {
+        $srcId = (int)($input['source_user_id'] ?? 0);
+        $dstId = (int)($input['target_user_id'] ?? 0);
+        if ($srcId <= 0 || $dstId <= 0 || $srcId === $dstId) {
+            respond(['ok' => false, 'error' => 'Choose two different accounts to merge.'], 400);
+        }
+        if ($srcId === (int)$meRow['id']) {
+            respond(['ok' => false, 'error' => 'Sign in as the target account first, or merge the other account into this one.'], 400);
+        }
+        $sStmt = $pdo->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+        $sStmt->execute([$srcId]);
+        $src = $sStmt->fetch();
+        $dStmt = $pdo->prepare('SELECT * FROM users WHERE id = ? LIMIT 1');
+        $dStmt->execute([$dstId]);
+        $dst = $dStmt->fetch();
+        if (!$src || !$dst) respond(['ok' => false, 'error' => 'User not found.'], 404);
+
+        $sp = decode_progress((string)$src['progress_json']);
+        $dp = decode_progress((string)$dst['progress_json']);
+        $merged = [
+            'xp' => max((int)$sp['xp'], (int)$dp['xp']),
+            'answered' => max((int)$sp['answered'], (int)$dp['answered']),
+            'correct' => max((int)$sp['correct'], (int)$dp['correct']),
+            'streak' => max((int)$sp['streak'], (int)$dp['streak']),
+            'bestStreak' => max((int)$sp['bestStreak'], (int)$dp['bestStreak']),
+            'perfectRounds' => max((int)$sp['perfectRounds'], (int)$dp['perfectRounds']),
+            'booksSorted' => max((int)$sp['booksSorted'], (int)$dp['booksSorted']),
+            'booksStudied' => array_values(array_unique(array_merge($dp['booksStudied'], $sp['booksStudied']))),
+            'completedUnits' => array_values(array_unique(array_merge($dp['completedUnits'], $sp['completedUnits']))),
+            'answeredCorrectIds' => array_values(array_unique(array_merge($dp['answeredCorrectIds'], $sp['answeredCorrectIds']))),
+            'studiedIds' => array_values(array_unique(array_merge($dp['studiedIds'], $sp['studiedIds']))),
+            'dailyStreak' => max((int)$sp['dailyStreak'], (int)$dp['dailyStreak']),
+            'bestDailyStreak' => max((int)$sp['bestDailyStreak'], (int)$dp['bestDailyStreak']),
+            'streakFreezes' => min(5, max((int)$sp['streakFreezes'], (int)$dp['streakFreezes'])),
+            'activeDates' => array_values(array_unique(array_merge($dp['activeDates'], $sp['activeDates']))),
+            'frozenDates' => array_values(array_unique(array_merge($dp['frozenDates'], $sp['frozenDates']))),
+            'updatedAt' => date('c'),
+        ];
+
+        $newEmail = trim((string)($dst['email'] ?? ''));
+        if ($newEmail === '') {
+            $srcEmail = trim((string)($src['email'] ?? ''));
+            if ($srcEmail !== '') $newEmail = $srcEmail;
+            elseif (strpos((string)$src['username'], '@') !== false) $newEmail = strtolower((string)$src['username']);
+        }
+
+        $pdo->prepare('UPDATE users SET email = ?, progress_json = ?, updated_at = ? WHERE id = ?')
+            ->execute([$newEmail, json_encode($merged, JSON_UNESCAPED_UNICODE), date('c'), $dstId]);
+        $pdo->prepare('UPDATE OR IGNORE study_group_members SET user_id = ? WHERE user_id = ?')->execute([$dstId, $srcId]);
+        $pdo->prepare('DELETE FROM study_group_members WHERE user_id = ?')->execute([$srcId]);
+        $pdo->prepare('UPDATE push_subscriptions SET user_id = ? WHERE user_id = ?')->execute([$dstId, $srcId]);
+        $pdo->prepare('UPDATE messages SET recipient_id = ? WHERE recipient_id = ?')->execute([$dstId, $srcId]);
+        $pdo->prepare('UPDATE messages SET sender_id = ? WHERE sender_id = ?')->execute([$dstId, $srcId]);
+        $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$srcId]);
+
+        respond(['ok' => true, 'merged_into' => $dstId, 'deleted_source' => $srcId]);
     }
 
     if ($action === 'admin_create_group') {
