@@ -3107,3 +3107,32 @@ html, body {
 .mail-thread-row:hover {
     border-color: var(--navy);
 }
+
+
+/* Full-screen Chat Conversation Overlay + Typing Indicator */
+.chat-thread-card {
+    position: fixed;
+    inset: 0;
+    z-index: 95;
+    margin: 0 !important;
+    border-radius: 0;
+    border: none;
+    background: var(--bg-app);
+    padding: calc(0.75rem + env(safe-area-inset-top)) 1rem calc(0.85rem + env(safe-area-inset-bottom));
+    height: 100dvh;
+    box-sizing: border-box;
+}
+
+.chat-thread-card .chat-bubbles {
+    flex: 1;
+    max-height: none;
+    padding: 0.75rem 0.25rem;
+}
+
+.chat-typing-bar {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--ink-soft);
+    font-style: italic;
+    padding: 0.15rem 0.25rem;
+}

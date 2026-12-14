@@ -136,6 +136,14 @@ function get_db(string $dbFile): PDO {
                 created_at TEXT NOT NULL
             )
         ');
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS chat_typing (
+                user_id INTEGER NOT NULL,
+                partner_id INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,
+                PRIMARY KEY (user_id, partner_id)
+            )
+        ');
         return $pdo;
     } catch (Throwable $e) {
         respond(['ok' => false, 'error' => 'Database initialization failed.'], 500);
@@ -718,12 +726,16 @@ if ($action === 'messages_list') {
         ];
     }
 
+    $typingStmt = $pdo->prepare('SELECT user_id FROM chat_typing WHERE partner_id = ? AND updated_at >= ?');
+    $typingStmt->execute([$meId, time() - 5]);
+    $typingIds = array_map(fn($r) => (int)$r['user_id'], $typingStmt->fetchAll());
+
     $users = [];
     foreach ($pdo->query('SELECT id, username, display_name FROM users ORDER BY display_name ASC')->fetchAll() as $u) {
         if ((int)$u['id'] === $meId) continue;
         $users[] = ['id' => (int)$u['id'], 'username' => (string)$u['username'], 'name' => (string)$u['display_name']];
     }
-    respond(['ok' => true, 'unread' => $unread, 'messages' => $msgs, 'sentMessages' => $sentMsgs, 'users' => $users]);
+    respond(['ok' => true, 'unread' => $unread, 'messages' => $msgs, 'sentMessages' => $sentMsgs, 'typingIds' => $typingIds, 'users' => $users]);
 }
 
 if ($action === 'message_send') {
@@ -756,10 +768,31 @@ if ($action === 'message_send') {
     $subs = $pStmt->fetchAll();
     if ($subs) {
         $preview = strlen($body) > 100 ? (substr($body, 0, 97) . '...') : $body;
-        woodson_send_push_batch($pdo, $dataDir, $subs, 'Message from ' . $senderName, $preview, '/study/?tab=mailbox');
+        woodson_send_push_batch($pdo, $dataDir, $subs, 'Message from ' . $senderName, $preview, '/study/?tab=mailbox&chat=' . (int)$meRow['id']);
     }
 
+    // Clear sender's typing indicator once message is sent
+    $pdo->prepare('DELETE FROM chat_typing WHERE user_id = ? AND partner_id = ?')->execute([(int)$meRow['id'], $recipientId]);
+
     respond(['ok' => true, 'pushedDevices' => count($subs)]);
+}
+
+if ($action === 'chat_typing') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
+    }
+    $pdo = get_db($dbFile);
+    $meRow = current_user_row($pdo);
+    if (!$meRow) respond(['ok' => false, 'error' => 'Unauthorized.'], 401);
+    $pid = (int)($input['partner_id'] ?? 0);
+    if ($pid > 0) {
+        $stmt = $pdo->prepare('
+            INSERT INTO chat_typing (user_id, partner_id, updated_at) VALUES (?, ?, ?)
+            ON CONFLICT(user_id, partner_id) DO UPDATE SET updated_at = excluded.updated_at
+        ');
+        $stmt->execute([(int)$meRow['id'], $pid, time()]);
+    }
+    respond(['ok' => true]);
 }
 
 if ($action === 'message_mark_read') {

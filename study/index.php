@@ -177,6 +177,7 @@ $v = urlencode(WOODSON_VERSION);
                         <strong id="chatThreadPartner">Conversation</strong>
                     </div>
                     <div class="chat-bubbles" id="chatBubblesList"></div>
+                    <div class="chat-typing-bar" id="chatTypingIndicator" hidden></div>
                     <form id="chatReplyForm" class="chat-reply-bar">
                         <input type="text" id="chatReplyInput" maxlength="1000" required placeholder="Write a reply...">
                         <button type="submit" class="btn-cta btn-cta-primary">Send</button>

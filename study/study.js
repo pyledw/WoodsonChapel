@@ -2686,8 +2686,12 @@
     var mailboxUsersCache = [];
     var mailboxInboxCache = [];
     var mailboxSentCache = [];
+    var mailboxTypingIds = [];
     var activeChatPartnerId = null;
     var activeChatPartnerName = '';
+    var lastChatRenderSig = '';
+    var lastTypingPingAt = 0;
+    var pendingDeepLinkChatId = 0;
 
     function formatRecipientOption(u) {
         return u.name + ' (@' + u.username + ')';
@@ -2765,31 +2769,42 @@
             if (replyForm) replyForm.hidden = (activeChatPartnerId === 0);
 
             if (bubblesEl) {
-                bubblesEl.innerHTML = '';
                 var msgs = thread ? thread.messages : [];
-                msgs.forEach(function (m) {
-                    var b = document.createElement('div');
-                    b.className = 'chat-bubble ' + (m.mine ? 'is-mine' : 'is-theirs');
-                    var dt = m.createdAt ? new Date(m.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-                    var text = (m.subject && m.subject !== 'Message' && m.subject.indexOf('Re:') !== 0) ? (m.subject + '\n' + m.body) : m.body;
-                    b.innerHTML = '<span></span><span class="chat-bubble-meta"></span>';
-                    b.querySelector('span:first-child').textContent = text;
-                    b.querySelector('.chat-bubble-meta').textContent = dt;
-                    bubblesEl.appendChild(b);
+                var sig = activeChatPartnerId + ':' + msgs.length + ':' + (msgs.length ? msgs[msgs.length - 1].id : 0);
+                if (sig !== lastChatRenderSig) {
+                    lastChatRenderSig = sig;
+                    bubblesEl.innerHTML = '';
+                    msgs.forEach(function (m) {
+                        var b = document.createElement('div');
+                        b.className = 'chat-bubble ' + (m.mine ? 'is-mine' : 'is-theirs');
+                        var dt = m.createdAt ? new Date(m.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+                        var text = (m.subject && m.subject !== 'Message' && m.subject !== 'Chat' && m.subject.indexOf('Re:') !== 0) ? (m.subject + '\n' + m.body) : m.body;
+                        b.innerHTML = '<span></span><span class="chat-bubble-meta"></span>';
+                        b.querySelector('span:first-child').textContent = text;
+                        b.querySelector('.chat-bubble-meta').textContent = dt;
+                        bubblesEl.appendChild(b);
 
-                    if (!m.mine && !m.isRead) {
-                        fetch('api.php?action=message_mark_read', {
-                            method: 'POST',
-                            credentials: 'same-origin',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ message_id: m.id })
-                        });
-                    }
-                });
-                bubblesEl.scrollTop = bubblesEl.scrollHeight;
+                        if (!m.mine && !m.isRead) {
+                            fetch('api.php?action=message_mark_read', {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ message_id: m.id })
+                            });
+                        }
+                    });
+                    bubblesEl.scrollTop = bubblesEl.scrollHeight;
+                }
+            }
+            var typingEl = document.getElementById('chatTypingIndicator');
+            if (typingEl) {
+                var isTyping = mailboxTypingIds.indexOf(activeChatPartnerId) !== -1;
+                typingEl.textContent = (thread ? thread.partnerName : activeChatPartnerName) + ' is typing...';
+                typingEl.hidden = !isTyping;
             }
             return;
         }
+        lastChatRenderSig = '';
 
         if (threadView) threadView.hidden = true;
         if (composeCard) composeCard.hidden = false;
@@ -2851,6 +2866,28 @@
         });
     }
 
+    var chatReplyInput = document.getElementById('chatReplyInput');
+    if (chatReplyInput) {
+        chatReplyInput.addEventListener('input', function () {
+            if (!activeChatPartnerId || activeChatPartnerId <= 0) return;
+            var now = Date.now();
+            if (now - lastTypingPingAt < 2000) return;
+            lastTypingPingAt = now;
+            fetch('api.php?action=chat_typing', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ partner_id: activeChatPartnerId })
+            }).catch(function () {});
+        });
+    }
+
+    // Live polling every 2.5s when user is authenticated & page is visible
+    setInterval(function () {
+        if (!authUser || document.hidden) return;
+        loadMailbox();
+    }, 2500);
+
     function loadMailbox() {
         var listEl = document.getElementById('mailboxList');
         var dlEl = document.getElementById('mailRecipientDatalist');
@@ -2872,6 +2909,13 @@
                 mailboxUsersCache = res.users || [];
                 mailboxInboxCache = res.messages || [];
                 mailboxSentCache = res.sentMessages || [];
+                mailboxTypingIds = Array.isArray(res.typingIds) ? res.typingIds : [];
+                if (pendingDeepLinkChatId > 0) {
+                    var targetU = mailboxUsersCache.filter(function (u) { return u.id === pendingDeepLinkChatId; })[0];
+                    activeChatPartnerId = pendingDeepLinkChatId;
+                    activeChatPartnerName = targetU ? targetU.name : 'Conversation';
+                    pendingDeepLinkChatId = 0;
+                }
                 if (dlEl) {
                     dlEl.innerHTML = '';
                     mailboxUsersCache.forEach(function (u) {
@@ -2938,10 +2982,14 @@
     renderCharacters();
     renderAllProgress();
 
-    // Deep-link directly to Mailbox when tapping a push notification (?tab=mailbox)
+    // Deep-link directly to Mailbox (and specific chat conversation) when tapping a push notification
     try {
-        var initTab = new URLSearchParams(window.location.search).get('tab');
-        if (initTab === 'mailbox') switchTab('mailbox');
+        var qs = new URLSearchParams(window.location.search);
+        if (qs.get('tab') === 'mailbox') {
+            switchTab('mailbox');
+            var chatParam = parseInt(qs.get('chat') || '0', 10);
+            if (chatParam > 0) pendingDeepLinkChatId = chatParam;
+        }
     } catch (e) {}
 
     fetchMe().then(function (res) {

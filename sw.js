@@ -3,7 +3,7 @@
  * Network-first strategy so deployed updates always appear immediately,
  * with cache fallback for offline resilience. Never caches /study/api.php.
  */
-const CACHE_NAME = 'woodson-pwa-v2026-12-14-8';
+const CACHE_NAME = 'woodson-pwa-v2026-12-14-10';
 const PRECACHE_URLS = [
     '/',
     '/study/',
@@ -63,11 +63,18 @@ self.addEventListener('push', (event) => {
         if (event.data) data.body = event.data.text();
     }
     event.waitUntil(
-        self.registration.showNotification(data.title, {
-            body: data.body,
-            icon: data.icon || '/assets/img/pwa-192.png',
-            badge: data.badge || '/assets/img/logo-white.png',
-            data: { url: data.url || '/study/' }
+        clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+            // Do not show a push banner if the user is already actively viewing /study
+            const isViewingStudy = windowClients.some(
+                (c) => c.url.includes('/study') && (c.visibilityState === 'visible' || c.focused)
+            );
+            if (isViewingStudy) return;
+            return self.registration.showNotification(data.title, {
+                body: data.body,
+                icon: data.icon || '/assets/img/pwa-192.png',
+                badge: data.badge || '/assets/img/logo-white.png',
+                data: { url: data.url || '/study/?tab=mailbox' }
+            });
         })
     );
 });
