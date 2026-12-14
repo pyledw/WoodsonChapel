@@ -92,7 +92,11 @@ $v = urlencode(WOODSON_VERSION);
                         <button type="button" class="btn-cta btn-cta-secondary" id="startBookPointsQuizBtn">
                             &#128214; Book Blitz
                         </button>
+                        <button type="button" class="btn-cta btn-cta-secondary" id="churchCheckInBtn">
+                            &#128205; Check In
+                        </button>
                     </div>
+                    <p class="admin-status" id="checkInStatusMsg" hidden style="margin-top:0.55rem; text-align:center;"></p>
                 </div>
 
                 <div class="section-label">Game Categories</div>

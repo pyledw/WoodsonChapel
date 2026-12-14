@@ -144,6 +144,17 @@ function get_db(string $dbFile): PDO {
                 PRIMARY KEY (user_id, partner_id)
             )
         ');
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS church_checkins (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                checkin_date TEXT NOT NULL,
+                xp_awarded INTEGER NOT NULL,
+                is_service INTEGER NOT NULL DEFAULT 0,
+                distance_m INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            )
+        ');
         return $pdo;
     } catch (Throwable $e) {
         respond(['ok' => false, 'error' => 'Database initialization failed.'], 500);
@@ -775,6 +786,85 @@ if ($action === 'message_send') {
     $pdo->prepare('DELETE FROM chat_typing WHERE user_id = ? AND partner_id = ?')->execute([(int)$meRow['id'], $recipientId]);
 
     respond(['ok' => true, 'pushedDevices' => count($subs)]);
+}
+
+if ($action === 'church_checkin') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
+    }
+    $pdo = get_db($dbFile);
+    $meRow = current_user_row($pdo);
+    if (!$meRow) {
+        respond(['ok' => false, 'error' => 'Please sign in to Check In and earn XP.'], 401);
+    }
+
+    $lat = isset($input['lat']) ? (float)$input['lat'] : null;
+    $lng = isset($input['lng']) ? (float)$input['lng'] : null;
+    if ($lat === null || $lng === null) {
+        respond(['ok' => false, 'error' => 'Location coordinates are required to Check In.'], 400);
+    }
+
+    // Woodson Chapel coordinates & generous 350m (~1,150 ft) radius for indoor/mobile GPS accuracy
+    $churchLat = 36.03635196388463;
+    $churchLng = -86.74290276931426;
+    $maxRadiusM = 350;
+
+    $earthR = 6371000.0;
+    $dLat = deg2rad($lat - $churchLat);
+    $dLng = deg2rad($lng - $churchLng);
+    $a = sin($dLat / 2) * sin($dLat / 2)
+        + cos(deg2rad($churchLat)) * cos(deg2rad($lat)) * sin($dLng / 2) * sin($dLng / 2);
+    $distM = (int)round($earthR * 2 * atan2(sqrt($a), sqrt(1 - $a)));
+
+    if ($distM > $maxRadiusM) {
+        $miles = round($distM / 1609.34, 2);
+        respond([
+            'ok' => false,
+            'error' => 'You appear to be ' . $miles . ' miles away from Woodson Chapel. Check In when you arrive at church!',
+            'distance_m' => $distM,
+        ], 400);
+    }
+
+    $tz = new DateTimeZone('America/Chicago');
+    $now = new DateTimeImmutable('now', $tz);
+    $today = $now->format('Y-m-d');
+    $meId = (int)$meRow['id'];
+
+    $cntStmt = $pdo->prepare('SELECT COUNT(*) AS c FROM church_checkins WHERE user_id = ? AND checkin_date = ?');
+    $cntStmt->execute([$meId, $today]);
+    $todayCount = (int)($cntStmt->fetch()['c'] ?? 0);
+    if ($todayCount >= 2) {
+        respond(['ok' => false, 'error' => 'You have already used both Check-Ins for today (2/2). See you next time!'], 429);
+    }
+
+    // Service windows (America/Chicago): Sun 8:30-11:45 AM, Sun 4:30-6:30 PM, Wed 6:30-8:30 PM
+    $dow = (int)$now->format('w'); // 0 = Sun, 3 = Wed
+    $mins = ((int)$now->format('G')) * 60 + (int)$now->format('i');
+    $isService = ($dow === 0 && $mins >= 510 && $mins <= 705)
+        || ($dow === 0 && $mins >= 990 && $mins <= 1110)
+        || ($dow === 3 && $mins >= 1110 && $mins <= 1230);
+
+    $xpAwarded = $isService ? 100 : 10;
+
+    $pdo->prepare('INSERT INTO church_checkins (user_id, checkin_date, xp_awarded, is_service, distance_m, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        ->execute([$meId, $today, $xpAwarded, $isService ? 1 : 0, $distM, date('c')]);
+
+    $p = decode_progress((string)$meRow['progress_json']);
+    $p['xp'] = min(500000, ((int)$p['xp']) + $xpAwarded);
+    $p['updatedAt'] = date('c');
+    $pdo->prepare('UPDATE users SET progress_json = ?, updated_at = ? WHERE id = ?')
+        ->execute([json_encode($p, JSON_UNESCAPED_UNICODE), date('c'), $meId]);
+
+    respond([
+        'ok' => true,
+        'xpAwarded' => $xpAwarded,
+        'isService' => $isService,
+        'todayCount' => $todayCount + 1,
+        'progress' => $p,
+        'message' => $isService
+            ? ('Welcome to worship! +' . $xpAwarded . ' Service Check-In Bonus XP! (' . ($todayCount + 1) . '/2 today)')
+            : ('Checked in at Woodson Chapel! +' . $xpAwarded . ' XP (' . ($todayCount + 1) . '/2 today)'),
+    ]);
 }
 
 if ($action === 'chat_typing') {

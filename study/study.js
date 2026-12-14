@@ -2975,6 +2975,77 @@
     var refreshMailBtn = document.getElementById('refreshMailboxBtn');
     if (refreshMailBtn) refreshMailBtn.addEventListener('click', loadMailbox);
 
+    var checkInBtn = document.getElementById('churchCheckInBtn');
+    if (checkInBtn) {
+        checkInBtn.addEventListener('click', function () {
+            var stEl = document.getElementById('checkInStatusMsg');
+            if (!authUser) {
+                openLoginModal();
+                return;
+            }
+            if (!('geolocation' in navigator)) {
+                if (stEl) {
+                    stEl.textContent = 'Location services are not supported on this device.';
+                    stEl.hidden = false;
+                }
+                return;
+            }
+            checkInBtn.disabled = true;
+            if (stEl) {
+                stEl.textContent = 'Checking your location at Woodson Chapel...';
+                stEl.hidden = false;
+            }
+            navigator.geolocation.getCurrentPosition(
+                function (pos) {
+                    fetch('api.php?action=church_checkin', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            lat: pos.coords.latitude,
+                            lng: pos.coords.longitude
+                        })
+                    })
+                    .then(function (r) { return r.json(); })
+                    .then(function (res) {
+                        checkInBtn.disabled = false;
+                        if (res && res.ok) {
+                            if (res.progress) {
+                                progress = Object.assign(defaultProgress(), res.progress);
+                                saveGuestLocal();
+                                renderAllProgress();
+                            }
+                            loadLeaderboard();
+                            triggerAnswerFx(true, res.isService ? 5 : 1);
+                            if (stEl) {
+                                stEl.textContent = res.message || ('Checked in! +' + res.xpAwarded + ' XP');
+                                stEl.hidden = false;
+                            }
+                        } else if (stEl) {
+                            stEl.textContent = (res && res.error) || 'Could not complete Check In.';
+                            stEl.hidden = false;
+                        }
+                    })
+                    .catch(function () {
+                        checkInBtn.disabled = false;
+                        if (stEl) {
+                            stEl.textContent = 'Connection error while checking in.';
+                            stEl.hidden = false;
+                        }
+                    });
+                },
+                function () {
+                    checkInBtn.disabled = false;
+                    if (stEl) {
+                        stEl.textContent = 'Please allow location permission to Check In at Woodson Chapel.';
+                        stEl.hidden = false;
+                    }
+                },
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+            );
+        });
+    }
+
     // --- Init ---
     initStudyControls();
     initStudyReminders();
