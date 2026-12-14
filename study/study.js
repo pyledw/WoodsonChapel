@@ -2958,7 +2958,27 @@
     }
 
     var chatReplyInput = document.getElementById('chatReplyInput');
+    function syncChatViewportHeight() {
+        var threadView = document.getElementById('chatThreadView');
+        var bubblesEl = document.getElementById('chatBubblesList');
+        if (!threadView || threadView.hidden) return;
+        if (window.visualViewport) {
+            threadView.style.height = window.visualViewport.height + 'px';
+            threadView.style.top = window.visualViewport.offsetTop + 'px';
+            threadView.style.bottom = 'auto';
+        }
+        if (bubblesEl) {
+            bubblesEl.scrollTop = bubblesEl.scrollHeight;
+        }
+    }
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncChatViewportHeight);
+        window.visualViewport.addEventListener('scroll', syncChatViewportHeight);
+    }
     if (chatReplyInput) {
+        chatReplyInput.addEventListener('focus', function () {
+            setTimeout(syncChatViewportHeight, 120);
+        });
         chatReplyInput.addEventListener('input', function () {
             if (!activeChatPartnerId || activeChatPartnerId <= 0) return;
             var now = Date.now();

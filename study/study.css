@@ -3192,3 +3192,9 @@ html, body {
 .bottom-nav.has-admin {
     grid-template-columns: repeat(6, 1fr);
 }
+
+
+/* Anchor chat messages to bottom (iMessage/WhatsApp style) so latest stays right above keyboard */
+.chat-thread-card .chat-bubbles > :first-child {
+    margin-top: auto;
+}
