@@ -2683,20 +2683,11 @@
         }).catch(function () {});
     }
 
-    var mailboxView = 'inbox';
     var mailboxUsersCache = [];
     var mailboxInboxCache = [];
     var mailboxSentCache = [];
-
-    document.querySelectorAll('#mailboxViewPills .filter-pill').forEach(function (pill) {
-        pill.addEventListener('click', function () {
-            mailboxView = pill.getAttribute('data-mview') || 'inbox';
-            document.querySelectorAll('#mailboxViewPills .filter-pill').forEach(function (p) {
-                p.classList.toggle('is-active', p === pill);
-            });
-            renderMailboxList();
-        });
-    });
+    var activeChatPartnerId = null;
+    var activeChatPartnerName = '';
 
     function formatRecipientOption(u) {
         return u.name + ' (@' + u.username + ')';
@@ -2714,90 +2705,149 @@
         return 0;
     }
 
+    function buildThreads() {
+        var map = {};
+        function ensureThread(pid, pname) {
+            var key = String(pid);
+            if (!map[key]) {
+                map[key] = { partnerId: pid, partnerName: pname || 'Woodson Chapel', messages: [], unread: 0, lastId: 0 };
+            }
+            return map[key];
+        }
+
+        mailboxInboxCache.forEach(function (m) {
+            var t = ensureThread(m.senderId, m.senderName);
+            t.messages.push({ id: m.id, mine: false, body: m.body, subject: m.subject, isRead: m.isRead, createdAt: m.createdAt });
+            if (!m.isRead) t.unread += 1;
+            if (m.id > t.lastId) t.lastId = m.id;
+        });
+
+        mailboxSentCache.forEach(function (m) {
+            var t = ensureThread(m.recipientId, m.recipientName);
+            t.messages.push({ id: m.id, mine: true, body: m.body, subject: m.subject, isRead: true, createdAt: m.createdAt });
+            if (m.id > t.lastId) t.lastId = m.id;
+        });
+
+        var list = Object.keys(map).map(function (k) {
+            map[k].messages.sort(function (a, b) { return a.id - b.id; });
+            return map[k];
+        });
+        list.sort(function (a, b) { return b.lastId - a.lastId; });
+        return list;
+    }
+
+    function openChatThread(partnerId, partnerName) {
+        activeChatPartnerId = partnerId;
+        activeChatPartnerName = partnerName || 'Conversation';
+        renderMailboxList();
+    }
+
     function renderMailboxList() {
         var listEl = document.getElementById('mailboxList');
-        var recInput = document.getElementById('mailRecipientInput');
+        var threadView = document.getElementById('chatThreadView');
+        var threadsLabel = document.getElementById('mailThreadsLabel');
+        var composeCard = document.getElementById('mailComposeCard');
         if (!listEl) return;
+
+        var threads = buildThreads();
+
+        if (activeChatPartnerId !== null && threadView) {
+            var thread = threads.filter(function (t) { return t.partnerId === activeChatPartnerId; })[0];
+            if (composeCard) composeCard.hidden = true;
+            if (threadsLabel) threadsLabel.hidden = true;
+            listEl.hidden = true;
+            threadView.hidden = false;
+
+            var partnerEl = document.getElementById('chatThreadPartner');
+            var bubblesEl = document.getElementById('chatBubblesList');
+            var replyForm = document.getElementById('chatReplyForm');
+            if (partnerEl) partnerEl.textContent = (thread ? thread.partnerName : activeChatPartnerName);
+            if (replyForm) replyForm.hidden = (activeChatPartnerId === 0);
+
+            if (bubblesEl) {
+                bubblesEl.innerHTML = '';
+                var msgs = thread ? thread.messages : [];
+                msgs.forEach(function (m) {
+                    var b = document.createElement('div');
+                    b.className = 'chat-bubble ' + (m.mine ? 'is-mine' : 'is-theirs');
+                    var dt = m.createdAt ? new Date(m.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+                    var text = (m.subject && m.subject !== 'Message' && m.subject.indexOf('Re:') !== 0) ? (m.subject + '\n' + m.body) : m.body;
+                    b.innerHTML = '<span></span><span class="chat-bubble-meta"></span>';
+                    b.querySelector('span:first-child').textContent = text;
+                    b.querySelector('.chat-bubble-meta').textContent = dt;
+                    bubblesEl.appendChild(b);
+
+                    if (!m.mine && !m.isRead) {
+                        fetch('api.php?action=message_mark_read', {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ message_id: m.id })
+                        });
+                    }
+                });
+                bubblesEl.scrollTop = bubblesEl.scrollHeight;
+            }
+            return;
+        }
+
+        if (threadView) threadView.hidden = true;
+        if (composeCard) composeCard.hidden = false;
+        if (threadsLabel) threadsLabel.hidden = false;
+        listEl.hidden = false;
         listEl.innerHTML = '';
 
-        if (mailboxView === 'sent') {
-            if (mailboxSentCache.length === 0) {
-                listEl.innerHTML = '<p class="leaderboard-empty">You haven’t sent any messages yet.</p>';
-                return;
-            }
-            mailboxSentCache.forEach(function (m) {
-                var card = document.createElement('article');
-                card.className = 'mail-item';
-                var dtStr = m.createdAt ? new Date(m.createdAt).toLocaleString() : '';
-                card.innerHTML =
-                    '<div class="mail-item-head">' +
-                        '<strong>To: ' + escapeHtml(m.recipientName) + '</strong>' +
-                        '<small style="color:var(--ink-soft);">' + escapeHtml(dtStr) + '</small>' +
-                    '</div>' +
-                    '<div class="mail-item-subject">' + escapeHtml(m.subject || 'Message') + '</div>' +
-                    '<p class="mail-item-body">' + escapeHtml(m.body) + '</p>';
-                listEl.appendChild(card);
-            });
+        if (threads.length === 0) {
+            listEl.innerHTML = '<p class="leaderboard-empty">No conversations yet — start a chat above!</p>';
             return;
         }
 
-        if (mailboxInboxCache.length === 0) {
-            listEl.innerHTML = '<p class="leaderboard-empty">Your inbox is empty.</p>';
-            return;
-        }
-        mailboxInboxCache.forEach(function (m) {
+        threads.forEach(function (t) {
+            var last = t.messages[t.messages.length - 1];
             var card = document.createElement('article');
-            card.className = 'mail-item' + (m.isRead ? '' : ' is-unread');
-            var dtStr = m.createdAt ? new Date(m.createdAt).toLocaleString() : '';
+            card.className = 'mail-item mail-thread-row' + (t.unread > 0 ? ' is-unread' : '');
+            var dtStr = last && last.createdAt ? new Date(last.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+            var preview = last ? ((last.mine ? 'You: ' : '') + last.body) : '';
             card.innerHTML =
                 '<div class="mail-item-head">' +
-                    '<strong>' + escapeHtml(m.senderName) + (m.isRead ? '' : ' <span class="pill-tag">New</span>') + '</strong>' +
+                    '<strong>' + escapeHtml(t.partnerName) + (t.unread > 0 ? ' <span class="pill-tag">' + t.unread + ' New</span>' : '') + '</strong>' +
                     '<small style="color:var(--ink-soft);">' + escapeHtml(dtStr) + '</small>' +
                 '</div>' +
-                '<div class="mail-item-subject">' + escapeHtml(m.subject || 'Message') + '</div>' +
-                '<p class="mail-item-body">' + escapeHtml(m.body) + '</p>' +
-                '<div class="mail-item-actions">' +
-                    (m.senderId > 0 ? '<button type="button" class="admin-mini-btn" data-reply="1">Reply</button>' : '') +
-                    (!m.isRead ? '<button type="button" class="admin-mini-btn" data-read="1">Mark Read</button>' : '') +
-                    '<button type="button" class="admin-mini-btn is-danger" data-del="1">Delete</button>' +
-                '</div>';
-
-            var replyBtn = card.querySelector('[data-reply]');
-            if (replyBtn) {
-                replyBtn.addEventListener('click', function () {
-                    var matchU = mailboxUsersCache.filter(function (u) { return u.id === m.senderId; })[0];
-                    if (recInput) recInput.value = matchU ? formatRecipientOption(matchU) : m.senderName;
-                    var subIn = document.getElementById('mailSubjectInput');
-                    var bodyIn = document.getElementById('mailBodyInput');
-                    if (subIn) subIn.value = m.subject && m.subject.indexOf('Re:') === 0 ? m.subject : ('Re: ' + (m.subject || 'Message'));
-                    if (bodyIn) bodyIn.focus();
-                    var comp = document.getElementById('mailComposeCard');
-                    if (comp) comp.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                });
-            }
-            var readBtn = card.querySelector('[data-read]');
-            if (readBtn) {
-                readBtn.addEventListener('click', function () {
-                    fetch('api.php?action=message_mark_read', {
-                        method: 'POST',
-                        credentials: 'same-origin',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ message_id: m.id })
-                    }).then(loadMailbox);
-                });
-            }
-            var delBtn = card.querySelector('[data-del]');
-            if (delBtn) {
-                delBtn.addEventListener('click', function () {
-                    fetch('api.php?action=message_delete', {
-                        method: 'POST',
-                        credentials: 'same-origin',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ message_id: m.id })
-                    }).then(loadMailbox);
-                });
-            }
+                '<p class="mail-item-body" style="margin:0.35rem 0 0;">' + escapeHtml(preview.length > 90 ? (preview.slice(0, 87) + '...') : preview) + '</p>';
+            card.addEventListener('click', function () {
+                openChatThread(t.partnerId, t.partnerName);
+            });
             listEl.appendChild(card);
+        });
+    }
+
+    var chatBackBtn = document.getElementById('chatBackBtn');
+    if (chatBackBtn) {
+        chatBackBtn.addEventListener('click', function () {
+            activeChatPartnerId = null;
+            loadMailbox();
+        });
+    }
+
+    var chatReplyForm = document.getElementById('chatReplyForm');
+    if (chatReplyForm) {
+        chatReplyForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            if (!activeChatPartnerId) return;
+            var inp = document.getElementById('chatReplyInput');
+            var body = (inp ? inp.value : '').trim();
+            if (!body) return;
+            if (inp) inp.value = '';
+            fetch('api.php?action=message_send', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    recipient_id: activeChatPartnerId,
+                    subject: 'Chat',
+                    body: body
+                })
+            }).then(loadMailbox);
         });
     }
 
@@ -2839,7 +2889,6 @@
         mailSendForm.addEventListener('submit', function (e) {
             e.preventDefault();
             var recIn = document.getElementById('mailRecipientInput');
-            var subIn = document.getElementById('mailSubjectInput');
             var bodyIn = document.getElementById('mailBodyInput');
             var stEl = document.getElementById('mailSendStatus');
             var rid = resolveRecipientId(recIn ? recIn.value : '');
@@ -2852,13 +2901,14 @@
                 return;
             }
             if (!body) return;
+            var matchU = mailboxUsersCache.filter(function (u) { return u.id === rid; })[0];
             fetch('api.php?action=message_send', {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     recipient_id: rid,
-                    subject: (subIn ? subIn.value : '').trim() || 'Message',
+                    subject: 'Chat',
                     body: body
                 })
             })
@@ -2866,12 +2916,10 @@
             .then(function (res) {
                 if (res && res.ok) {
                     if (recIn) recIn.value = '';
-                    if (subIn) subIn.value = '';
                     if (bodyIn) bodyIn.value = '';
-                    if (stEl) {
-                        stEl.textContent = 'Message sent!' + (res.pushedDevices > 0 ? ' (Push notification delivered)' : '');
-                        stEl.hidden = false;
-                    }
+                    if (stEl) stEl.hidden = true;
+                    activeChatPartnerId = rid;
+                    activeChatPartnerName = matchU ? matchU.name : 'Conversation';
                     loadMailbox();
                 } else if (stEl) {
                     stEl.textContent = (res && res.error) || 'Could not send message.';
