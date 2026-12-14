@@ -192,6 +192,19 @@ $v = urlencode(WOODSON_VERSION);
                     </div>
                 </div>
 
+                <div class="section-label">Daily Streak &amp; Freezes</div>
+                <div class="streak-cal-card" id="streakCalendarCard">
+                    <div class="streak-cal-head">
+                        <div>
+                            <span class="streak-cal-big" id="dailyStreakCount">&#128293; 0-Day Streak</span>
+                            <span class="streak-cal-best" id="bestDailyStreakLabel">Best: 0 days</span>
+                        </div>
+                        <span class="streak-freeze-pill" id="streakFreezeCount">&#10052;&#65039; 0 Freezes</span>
+                    </div>
+                    <div class="streak-cal-grid" id="streakCalGrid"></div>
+                    <p class="streak-cal-hint">Complete a <strong>Daily Challenge</strong> to earn a &#10052;&#65039; Streak Freeze (up to 5). Freezes automatically save your streak if you miss a day.</p>
+                </div>
+
                 <div class="section-label">Earned Badges</div>
                 <div class="badges-grid">
                     <div class="badge-tile" id="badgeFirstSteps">

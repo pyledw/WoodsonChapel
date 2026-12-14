@@ -2779,3 +2779,101 @@ html, body {
     font-weight: 700;
     color: var(--green);
 }
+
+
+/* ==========================================================================
+   DAILY STREAK CALENDAR & STREAK FREEZE CARD
+   ========================================================================== */
+.streak-cal-card {
+    background: var(--surface);
+    border: 1.5px solid var(--rule);
+    border-radius: var(--radius-md);
+    padding: 1rem 1.05rem;
+    margin-bottom: 1.1rem;
+}
+
+.streak-cal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.75rem;
+}
+
+.streak-cal-big {
+    display: block;
+    font-size: 1.05rem;
+    font-weight: 800;
+    color: var(--ink);
+}
+
+.streak-cal-best {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--ink-soft);
+}
+
+.streak-freeze-pill {
+    padding: 0.28rem 0.65rem;
+    border-radius: 999px;
+    background: #e0f2fe;
+    border: 1px solid #7dd3fc;
+    color: #0369a1;
+    font-size: 0.78rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
+
+.streak-cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.35rem;
+    margin-bottom: 0.65rem;
+}
+
+.streak-day {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.1rem;
+    padding: 0.38rem 0.2rem;
+    border-radius: 9px;
+    background: var(--bg-app);
+    border: 1.5px solid transparent;
+    text-align: center;
+}
+
+.streak-day.is-active {
+    background: #dcfce7;
+    border-color: #22c55e;
+}
+
+.streak-day.is-frozen {
+    background: #e0f2fe;
+    border-color: #38bdf8;
+}
+
+.streak-day.is-today {
+    border-color: var(--navy);
+}
+
+.streak-day-lbl {
+    font-size: 0.65rem;
+    font-weight: 800;
+    color: var(--ink-faint);
+}
+
+.streak-day-num {
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: var(--ink);
+}
+
+.streak-cal-hint {
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--ink-soft);
+    line-height: 1.4;
+}

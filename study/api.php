@@ -48,6 +48,11 @@ function default_progress(): array {
         'completedUnits' => [],
         'answeredCorrectIds' => [],
         'studiedIds' => [],
+        'dailyStreak' => 0,
+        'bestDailyStreak' => 0,
+        'streakFreezes' => 0,
+        'activeDates' => [],
+        'frozenDates' => [],
         'updatedAt' => date('c'),
     ];
 }
@@ -129,6 +134,11 @@ function sanitize_progress(array $raw): array {
         'completedUnits' => sanitize_string_list($raw['completedUnits'] ?? [], 500),
         'answeredCorrectIds' => sanitize_string_list($raw['answeredCorrectIds'] ?? [], 2500),
         'studiedIds' => sanitize_string_list($raw['studiedIds'] ?? [], 2500),
+        'dailyStreak' => max(0, min(3650, (int)($raw['dailyStreak'] ?? 0))),
+        'bestDailyStreak' => max(0, min(3650, (int)($raw['bestDailyStreak'] ?? 0))),
+        'streakFreezes' => max(0, min(5, (int)($raw['streakFreezes'] ?? 0))),
+        'activeDates' => sanitize_string_list($raw['activeDates'] ?? [], 60),
+        'frozenDates' => sanitize_string_list($raw['frozenDates'] ?? [], 60),
         'updatedAt' => date('c'),
     ];
 }

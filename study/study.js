@@ -59,6 +59,93 @@
         } catch (e) {}
     }
 
+    function dateKeyOffset(daysAgo) {
+        var d = new Date();
+        d.setDate(d.getDate() - daysAgo);
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+
+    function recordDailyActivity(awardFreeze) {
+        if (!Array.isArray(progress.activeDates)) progress.activeDates = [];
+        if (!Array.isArray(progress.frozenDates)) progress.frozenDates = [];
+        var today = dateKeyOffset(0);
+        var yesterday = dateKeyOffset(1);
+        var twoDaysAgo = dateKeyOffset(2);
+
+        if (progress.activeDates.indexOf(today) === -1) {
+            progress.activeDates.push(today);
+            if (progress.activeDates.length > 60) progress.activeDates = progress.activeDates.slice(-60);
+        }
+
+        // Auto-apply a Streak Freeze if yesterday was missed but 2 days ago was active
+        if (
+            progress.activeDates.indexOf(yesterday) === -1 &&
+            progress.frozenDates.indexOf(yesterday) === -1 &&
+            (progress.activeDates.indexOf(twoDaysAgo) !== -1 || progress.frozenDates.indexOf(twoDaysAgo) !== -1) &&
+            (progress.streakFreezes || 0) > 0
+        ) {
+            progress.streakFreezes = Math.max(0, (progress.streakFreezes || 0) - 1);
+            progress.frozenDates.push(yesterday);
+            if (progress.frozenDates.length > 60) progress.frozenDates = progress.frozenDates.slice(-60);
+        }
+
+        // Recalculate consecutive daily streak walking backward from today
+        var streak = 0;
+        for (var d = 0; d < 60; d++) {
+            var k = dateKeyOffset(d);
+            if (progress.activeDates.indexOf(k) !== -1 || progress.frozenDates.indexOf(k) !== -1) {
+                streak += 1;
+            } else {
+                break;
+            }
+        }
+        progress.dailyStreak = streak;
+        if (streak > (progress.bestDailyStreak || 0)) {
+            progress.bestDailyStreak = streak;
+        }
+
+        if (awardFreeze && (progress.streakFreezes || 0) < 5) {
+            progress.streakFreezes = (progress.streakFreezes || 0) + 1;
+        }
+    }
+
+    function renderStreakCalendar() {
+        var countEl = document.getElementById('dailyStreakCount');
+        var bestEl = document.getElementById('bestDailyStreakLabel');
+        var freezeEl = document.getElementById('streakFreezeCount');
+        var gridEl = document.getElementById('streakCalGrid');
+        if (!gridEl) return;
+
+        var ds = progress.dailyStreak || 0;
+        var bds = progress.bestDailyStreak || 0;
+        var frz = progress.streakFreezes || 0;
+        if (countEl) countEl.textContent = '🔥 ' + ds + '-Day Streak';
+        if (bestEl) bestEl.textContent = 'Best: ' + bds + ' day' + (bds === 1 ? '' : 's');
+        if (freezeEl) freezeEl.textContent = '❄️ ' + frz + ' Freeze' + (frz === 1 ? '' : 's');
+
+        var active = Array.isArray(progress.activeDates) ? progress.activeDates : [];
+        var frozen = Array.isArray(progress.frozenDates) ? progress.frozenDates : [];
+        var dayLetters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+        gridEl.innerHTML = '';
+
+        for (var i = 13; i >= 0; i--) {
+            var dt = new Date();
+            dt.setDate(dt.getDate() - i);
+            var key = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+            var isToday = (i === 0);
+            var isActive = active.indexOf(key) !== -1;
+            var isFrozen = !isActive && frozen.indexOf(key) !== -1;
+
+            var cell = document.createElement('div');
+            cell.className = 'streak-day' + (isActive ? ' is-active' : (isFrozen ? ' is-frozen' : '')) + (isToday ? ' is-today' : '');
+            cell.title = key + (isActive ? ' — Studied' : (isFrozen ? ' — Protected by Streak Freeze' : ''));
+            cell.innerHTML =
+                '<span class="streak-day-lbl">' + dayLetters[dt.getDay()] + '</span>' +
+                '<span class="streak-day-num">' + (isActive ? '🔥' : (isFrozen ? '❄️' : dt.getDate())) + '</span>';
+            gridEl.appendChild(cell);
+        }
+    }
+
     function updateDailyModeHighlights() {
         var done = loadDailyDoneMap();
         var map = [
@@ -233,7 +320,12 @@
             booksStudied: [],
             completedUnits: [],
             answeredCorrectIds: [],
-            studiedIds: []
+            studiedIds: [],
+            dailyStreak: 0,
+            bestDailyStreak: 0,
+            streakFreezes: 0,
+            activeDates: [],
+            frozenDates: []
         };
     }
 
@@ -730,6 +822,7 @@
 
         renderUnitList();
         updateDailyModeHighlights();
+        renderStreakCalendar();
     }
 
     function toggleClass(id, cls, on) {
@@ -1878,10 +1971,13 @@
             progress.xp += 25;
             quizRoundXp += 25;
         }
+        var earnedFreeze = false;
         if (quizUnitId === 'daily' && pct >= 60) {
             progress.xp += 50;
             quizRoundXp += 50;
+            if ((progress.streakFreezes || 0) < 5) earnedFreeze = true;
         }
+        recordDailyActivity(earnedFreeze);
         if (quizUnitId !== 'all' && quizUnitId !== 'lightning' && quizUnitId !== 'daily' && quizUnitId !== 'survival') {
             if (quizLevelKey) {
                 var packTag = quizUnitId + '_' + quizLevelKey + '_p' + (quizPackIdx + 1);
@@ -1949,7 +2045,7 @@
         document.getElementById('quizSummaryXp').textContent = xpLabel;
 
         var msg = 'You stuck with it and mastered every question!';
-        if (quizUnitId === 'daily' && pct >= 60) msg = 'Daily Challenge cleared! +50 bonus XP awarded!';
+        if (quizUnitId === 'daily' && pct >= 60) msg = 'Daily Challenge cleared! +50 bonus XP' + (earnedFreeze ? ' & +1 ❄️ Streak Freeze' : '') + ' awarded!';
         else if (quizWrongCount === 0) msg = 'Zero misses! +25 bonus XP. You really know your Scripture!';
         else if (pct >= 80) msg = 'Strong work! You corrected every miss and finished strong.';
         document.getElementById('quizSummaryMsg').textContent = msg;
