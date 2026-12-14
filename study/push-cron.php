@@ -41,9 +41,12 @@ if (!$subs) {
     exit(0);
 }
 
-// 1. Daily Study Reminders (per-device local time)
+// 1. Daily Study Reminders (per-device local time — skipped if user already earned XP today)
 $nowUtcTs = time();
 $studyDue = [];
+$skipTodayIds = [];
+$userProgStmt = $pdo->prepare('SELECT progress_json FROM users WHERE id = ? LIMIT 1');
+
 foreach ($subs as $s) {
     if ((int)$s['reminder_enabled'] !== 1) continue;
     $offsetMin = (int)($s['tz_offset_min'] ?? 360); // JS getTimezoneOffset() minutes (e.g. 360 for CST)
@@ -56,7 +59,34 @@ foreach ($subs as $s) {
     $curMin = ((int)gmdate('G', $localTs)) * 60 + ((int)gmdate('i', $localTs));
 
     if ($curMin >= $targetMin && $curMin <= $targetMin + 5) {
-        $studyDue[] = ['row' => $s, 'date' => $localDate];
+        $uid = (int)($s['user_id'] ?? 0);
+        $alreadyStudiedToday = false;
+        if ($uid > 0) {
+            $userProgStmt->execute([$uid]);
+            $uRow = $userProgStmt->fetch();
+            if ($uRow && !empty($uRow['progress_json'])) {
+                $prog = json_decode((string)$uRow['progress_json'], true);
+                if (is_array($prog)) {
+                    $xp = (int)($prog['xp'] ?? 0);
+                    $activeDates = is_array($prog['activeDates'] ?? null) ? $prog['activeDates'] : [];
+                    if ($xp > 0 && in_array($localDate, $activeDates, true)) {
+                        $alreadyStudiedToday = true;
+                    }
+                }
+            }
+        }
+        if ($alreadyStudiedToday) {
+            $skipTodayIds[] = ['id' => (int)$s['id'], 'date' => $localDate];
+        } else {
+            $studyDue[] = ['row' => $s, 'date' => $localDate];
+        }
+    }
+}
+
+if ($skipTodayIds) {
+    $skipUpd = $pdo->prepare('UPDATE push_subscriptions SET last_study_date = ? WHERE id = ?');
+    foreach ($skipTodayIds as $sk) {
+        $skipUpd->execute([$sk['date'], $sk['id']]);
     }
 }
 
