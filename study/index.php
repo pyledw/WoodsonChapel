@@ -54,6 +54,17 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
 
         <!-- Main Scrollable App Body -->
         <main class="app-main" id="appMain">
+            <!-- Clear One-Tap Push Permission Banner (shown when signed in & push not yet enabled) -->
+            <div class="push-prompt-banner" id="pushPromptBanner" hidden>
+                <div class="push-prompt-text">
+                    <strong>&#128276; Turn On Push Notifications</strong>
+                    <span>Get daily study reminders, service alerts &amp; live chat messages.</span>
+                </div>
+                <div class="push-prompt-actions">
+                    <button type="button" class="btn-cta btn-cta-primary" id="pushBannerEnableBtn">Enable</button>
+                    <button type="button" class="admin-mini-btn" id="pushBannerDismissBtn">Later</button>
+                </div>
+            </div>
 
             <!-- TAB 1: PLAY ARENA -->
             <section class="app-view is-active" data-view="learn" aria-label="Play Bible Basics">
@@ -311,10 +322,18 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
                     </div>
                     <p class="reminder-status" id="reminderStatusText">Push notifications are currently off.</p>
                 </div>
+            </section>
 
-                <!-- ADMIN PANEL (ONLY VISIBLE TO pyledw) -->
-                <div id="adminPanelWrap" hidden>
-                    <div class="section-label" style="margin-top:1.35rem;">Admin Controls (pyledw)</div>
+            <!-- TAB 6: ADMIN (ONLY VISIBLE TO ADMINS) -->
+            <section class="app-view" data-view="admin" aria-label="Admin Controls">
+                <div class="section-hero-card">
+                    <div>
+                        <span class="banner-eyebrow">Church Administration</span>
+                        <h2 class="section-hero-title">Admin Controls</h2>
+                        <p class="section-hero-sub">Manage groups, send or schedule push notifications, adjust scores, and merge or remove accounts.</p>
+                    </div>
+                </div>
+                <div id="adminPanelWrap" style="margin-top:0.9rem;">
                     <div class="admin-card">
                         <h3 class="admin-subhead">Groups</h3>
                         <form id="adminCreateGroupForm" class="admin-inline-form">
@@ -367,6 +386,10 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
             <button type="button" class="bottom-nav-btn" data-tab="profile">
                 <span class="nav-icon" aria-hidden="true">&#128100;</span>
                 <span class="nav-label">Me</span>
+            </button>
+            <button type="button" class="bottom-nav-btn" data-tab="admin" id="navAdminBtn" hidden>
+                <span class="nav-icon" aria-hidden="true">&#128737;&#65039;</span>
+                <span class="nav-label">Admin</span>
             </button>
         </nav>
     </div>

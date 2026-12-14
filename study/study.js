@@ -850,12 +850,12 @@
         toggleClass('badgePerfect', 'is-earned', progress.perfectRounds >= 1);
         toggleClass('badgeBooks', 'is-earned', (progress.booksSorted + progress.booksStudied.length) >= 10);
 
-        var adminWrap = document.getElementById('adminPanelWrap');
-        if (adminWrap) {
-            var isAdmin = !!(authUser && (authUser.isAdmin || String(authUser.username || '').toLowerCase() === 'pyledw'));
-            adminWrap.hidden = !isAdmin;
-            if (isAdmin) loadAdminOverview();
-        }
+        var isAdmin = !!(authUser && (authUser.isAdmin || String(authUser.username || '').toLowerCase() === 'pyledw'));
+        var navAdminBtn = document.getElementById('navAdminBtn');
+        var bottomNav = document.querySelector('.bottom-nav');
+        if (navAdminBtn) navAdminBtn.hidden = !isAdmin;
+        if (bottomNav) bottomNav.classList.toggle('has-admin', isAdmin);
+        if (isAdmin) loadAdminOverview();
 
         renderUnitList();
         updateDailyModeHighlights();
@@ -889,7 +889,16 @@
         views.forEach(function (v) {
             v.classList.toggle('is-active', v.getAttribute('data-view') === tabName);
         });
+        try {
+            sessionStorage.setItem('woodson_study_active_tab', tabName);
+            var u = new URL(window.location.href);
+            u.searchParams.set('tab', tabName);
+            if (tabName !== 'mailbox') u.searchParams.delete('chat');
+            history.replaceState(null, '', u.pathname + u.search);
+        } catch (e) {}
         if (tabName === 'leaderboard') loadLeaderboard();
+        if (tabName === 'mailbox') loadMailbox();
+        if (tabName === 'admin') loadAdminOverview();
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -2709,12 +2718,20 @@
     // AUTO-CHECK PUSH PERMISSION ON LOGIN / NEW DEVICE + IN-APP MAILBOX
     // =========================================================================
     function ensurePushSubscribedOnLogin() {
-        if (!authUser) return;
+        var banner = document.getElementById('pushPromptBanner');
+        if (!authUser) {
+            if (banner) banner.hidden = true;
+            return;
+        }
         if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) return;
-        if (Notification.permission === 'denied') return;
+        if (Notification.permission === 'denied') {
+            if (banner) banner.hidden = true;
+            return;
+        }
         navigator.serviceWorker.ready.then(function (reg) {
             return reg.pushManager.getSubscription().then(function (existing) {
-                if (existing) {
+                if (existing && Notification.permission === 'granted') {
+                    if (banner) banner.hidden = true;
                     var cfg = loadReminderConfig();
                     return fetch('api.php?action=push_subscribe', {
                         method: 'POST',
@@ -2730,37 +2747,31 @@
                         })
                     });
                 }
-                return Notification.requestPermission().then(function (perm) {
-                    if (perm !== 'granted') return;
-                    return fetch('api.php?action=push_vapid_key', { credentials: 'same-origin' })
-                        .then(function (r) { return r.json(); })
-                        .then(function (res) {
-                            if (!res || !res.ok || !res.publicKey) return;
-                            return reg.pushManager.subscribe({
-                                userVisibleOnly: true,
-                                applicationServerKey: urlBase64ToUint8Array(res.publicKey)
-                            });
-                        })
-                        .then(function (sub) {
-                            if (!sub) return;
-                            var cfg = loadReminderConfig();
-                            return fetch('api.php?action=push_subscribe', {
-                                method: 'POST',
-                                credentials: 'same-origin',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({
-                                    subscription: sub.toJSON(),
-                                    reminder_enabled: cfg.daily !== false,
-                                    reminder_time: cfg.time || '19:00',
-                                    service_reminders: cfg.service !== false,
-                                    event_reminders: cfg.events !== false,
-                                    tz_offset_min: new Date().getTimezoneOffset()
-                                })
-                            });
-                        });
-                });
+                if (banner && sessionStorage.getItem('woodson_push_banner_later') !== '1') {
+                    banner.hidden = false;
+                }
             });
         }).catch(function () {});
+    }
+
+    var pushBannerEnableBtn = document.getElementById('pushBannerEnableBtn');
+    var pushBannerDismissBtn = document.getElementById('pushBannerDismissBtn');
+    if (pushBannerDismissBtn) {
+        pushBannerDismissBtn.addEventListener('click', function () {
+            var banner = document.getElementById('pushPromptBanner');
+            if (banner) banner.hidden = true;
+            try { sessionStorage.setItem('woodson_push_banner_later', '1'); } catch (e) {}
+        });
+    }
+    if (pushBannerEnableBtn) {
+        pushBannerEnableBtn.addEventListener('click', function () {
+            var toggleBtn = document.getElementById('reminderToggleBtn');
+            var banner = document.getElementById('pushPromptBanner');
+            if (toggleBtn && !toggleBtn.disabled) {
+                toggleBtn.click();
+            }
+            if (banner) banner.hidden = true;
+        });
     }
 
     var mailboxUsersCache = [];
@@ -3201,13 +3212,14 @@
     renderCharacters();
     renderAllProgress();
 
-    // Deep-link directly to Mailbox (and specific chat conversation) when tapping a push notification
+    // Restore exact tab on refresh / pull-to-refresh (or deep-link from push notification)
     try {
         var qs = new URLSearchParams(window.location.search);
-        if (qs.get('tab') === 'mailbox') {
-            switchTab('mailbox');
+        var savedTab = qs.get('tab') || sessionStorage.getItem('woodson_study_active_tab') || '';
+        if (savedTab && ['learn', 'study', 'leaderboard', 'mailbox', 'profile', 'admin'].indexOf(savedTab) !== -1) {
+            switchTab(savedTab);
             var chatParam = parseInt(qs.get('chat') || '0', 10);
-            if (chatParam > 0) pendingDeepLinkChatId = chatParam;
+            if (savedTab === 'mailbox' && chatParam > 0) pendingDeepLinkChatId = chatParam;
         }
     } catch (e) {}
 

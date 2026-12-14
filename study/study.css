@@ -3151,3 +3151,44 @@ html, body {
     margin: auto;
     box-sizing: border-box;
 }
+
+
+/* Clear Push Permission Banner & 6-Tab Admin Bottom Nav */
+.push-prompt-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.9rem;
+    padding: 0.8rem 1rem;
+    border-radius: var(--radius-md);
+    background: #eff6ff;
+    border: 1.5px solid #93c5fd;
+    color: var(--ink);
+}
+
+.push-prompt-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    font-size: 0.84rem;
+}
+
+.push-prompt-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-shrink: 0;
+}
+
+.push-prompt-actions .btn-cta {
+    width: auto;
+    padding: 0.42rem 0.85rem;
+    min-height: 36px;
+    font-size: 0.82rem;
+}
+
+.bottom-nav.has-admin {
+    grid-template-columns: repeat(6, 1fr);
+}
