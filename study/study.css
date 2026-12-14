@@ -2988,3 +2988,26 @@ html, body {
     gap: 0.45rem;
     flex-wrap: wrap;
 }
+
+
+/* Woodson Chapel Branding inside /study */
+.study-header-logo {
+    height: 28px;
+    width: auto;
+    max-width: 112px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.login-brand-logo {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 0.65rem;
+}
+
+.login-brand-logo img {
+    height: 40px;
+    width: auto;
+    max-width: 220px;
+    object-fit: contain;
+}

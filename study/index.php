@@ -29,6 +29,7 @@ $v = urlencode(WOODSON_VERSION);
         <!-- Compact App Header -->
         <header class="app-header">
             <div class="app-header-left">
+                <img class="study-header-logo" src="../assets/img/logo-color.png" alt="Woodson Chapel Church of Christ">
                 <div class="app-brand">
                     <span class="app-brand-title">Bible Basics</span>
                     <span class="app-brand-sub" id="headerLevelLabel">Level 1 · Seeker</span>
@@ -58,7 +59,7 @@ $v = urlencode(WOODSON_VERSION);
                 <div class="welcome-banner">
                     <div class="welcome-banner-top">
                         <div>
-                            <span class="banner-eyebrow">Bible Trivia Arena</span>
+                            <span class="banner-eyebrow">Woodson Chapel · Bible Basics Arena</span>
                             <h1 class="banner-title" id="welcomeGreeting">Ready to play?</h1>
                         </div>
                         <div class="level-ring">
@@ -406,8 +407,10 @@ $v = urlencode(WOODSON_VERSION);
     <!-- STANDALONE LOGIN / REGISTER MODAL -->
     <div class="login-overlay" id="loginOverlay" hidden aria-modal="true" role="dialog" aria-label="Sign in or Register">
         <div class="login-card">
-            <div class="login-icon" aria-hidden="true">&#128214;</div>
-            <h2 id="authModalTitle">Welcome to Bible Basics</h2>
+            <div class="login-brand-logo">
+                <img src="../assets/img/logo-color.png" alt="Woodson Chapel Church of Christ">
+            </div>
+            <h2 id="authModalTitle">Woodson Chapel Bible Basics</h2>
             <p class="login-sub">Sign in or create an account to save your XP, track your 66-book progress, and join the leaderboard.</p>
 
             <div class="auth-mode-tabs" role="tablist">
