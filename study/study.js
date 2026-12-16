@@ -24,6 +24,7 @@
     var PACK7 = window.WOODSON_PACK_7 || { questions: [] };
     var PACK8 = window.WOODSON_PACK_8 || { questions: [] };
     var PACK9 = window.WOODSON_PACK_9 || { questions: [] };
+    var SERMON = window.WOODSON_SERMON || { meta: { title: "Last Week's Sermon" }, questions: [] };
     if (!DATA || !EXTRA) return;
 
     var STORAGE_PROG = 'woodson_study_guest_progress_v3';
@@ -152,6 +153,7 @@
     function updateDailyModeHighlights() {
         var done = loadDailyDoneMap();
         var map = [
+            { id: 'startLastSermonBtn', key: 'sermon' },
             { id: 'startQuickMixBtn', key: 'all' },
             { id: 'startLightningBtn', key: 'lightning' },
             { id: 'startSurvivalBtn', key: 'survival' },
@@ -284,7 +286,9 @@
     function getLevelPoolForUnit(unitId, levelKey) {
         var lvlObj = DIFFICULTY_LEVELS.filter(function (l) { return l.key === levelKey; })[0];
         var tier = lvlObj ? lvlObj.tier : 1;
-        if (unitId === 'bookpoints') {
+        if (unitId === 'sermon') {
+            quizQueue = (SERMON.questions || []).slice();
+        } else if (unitId === 'bookpoints') {
             var allBooks = EXTRA.booksKeyPoints || [];
             if (tier === 1) return allBooks;
             if (tier === 2) return allBooks.filter(function (b) { return COMMON_BOOKS.indexOf(b.book) !== -1; });
@@ -1056,6 +1060,13 @@
         });
     }
 
+    var lastSermonBtn = document.getElementById('startLastSermonBtn');
+    if (lastSermonBtn) {
+        lastSermonBtn.addEventListener('click', function () {
+            var sTitle = (SERMON.meta && SERMON.meta.title) ? ("Last Week's Sermon · " + SERMON.meta.title) : "Last Week's Sermon";
+            openQuiz('sermon', sTitle);
+        });
+    }
     document.getElementById('startQuickMixBtn').addEventListener('click', function () {
         openQuiz('all', 'Quick Mix');
     });
@@ -1750,7 +1761,9 @@
             return;
         }
 
-        if (unitId === 'bookpoints') {
+        if (unitId === 'sermon') {
+            quizQueue = (SERMON.questions || []).slice();
+        } else if (unitId === 'bookpoints') {
             var allBookQs = generateBookKeyPointsQuiz(0, lvlObj ? lvlObj.tier : 1);
             if (lvlObj) {
                 var startB = quizPackIdx * PACK_SIZE;
@@ -2050,7 +2063,7 @@
                 }
             }
         }
-        if (quizUnitId === 'all' || quizUnitId === 'lightning' || quizUnitId === 'survival' || quizUnitId === 'daily' || quizUnitId === 'bookpoints') {
+        if (quizUnitId === 'sermon' || quizUnitId === 'all' || quizUnitId === 'lightning' || quizUnitId === 'survival' || quizUnitId === 'daily' || quizUnitId === 'bookpoints') {
             markDailyModeDone(quizUnitId);
         }
         syncProgress();

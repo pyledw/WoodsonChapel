@@ -89,6 +89,9 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
                         </div>
                     </div>
                     <div class="banner-cta-grid">
+                        <button type="button" class="btn-cta btn-cta-sermon" id="startLastSermonBtn" title="What Are We Waiting For? — Wesley Walker">
+                            &#127897;&#65039; Last Week’s Sermon
+                        </button>
                         <button type="button" class="btn-cta btn-cta-primary" id="startQuickMixBtn">
                             &#9889; Quick Mix
                         </button>
@@ -549,6 +552,7 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
     <script src="packs/pack-2000-a.js?v=<?= $v ?>"></script>
     <script src="packs/pack-2000-b.js?v=<?= $v ?>"></script>
     <script src="packs/pack-2000-c.js?v=<?= $v ?>"></script>
+    <script src="study-sermon-data.js?v=<?= $v ?>"></script>
     <script src="study.js?v=<?= $v ?>"></script>
     <script src="../assets/js/pwa-install.js?v=<?= $v ?>" defer></script>
     <script>

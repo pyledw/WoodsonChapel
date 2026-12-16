@@ -3198,3 +3198,15 @@ html, body {
 .chat-thread-card .chat-bubbles > :first-child {
     margin-top: auto;
 }
+
+
+/* Featured "Last Week's Sermon" CTA button */
+.btn-cta-sermon {
+    background: linear-gradient(135deg, #9a4d2c, #c2653b);
+    color: #fff;
+    border: none;
+}
+
+.btn-cta-sermon:hover {
+    filter: brightness(1.06);
+}
