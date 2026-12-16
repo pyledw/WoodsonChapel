@@ -23,6 +23,17 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="study.css?v=<?= $v ?>">
+    <script>
+        (function () {
+            try {
+                var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+                    || window.navigator.standalone === true;
+                if (isStandalone) {
+                    localStorage.setItem('woodson_pwa_last_app', 'study');
+                }
+            } catch (e) {}
+        })();
+    </script>
 </head>
 <body>
 
@@ -54,6 +65,8 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
 
         <!-- Main Scrollable App Body -->
         <main class="app-main" id="appMain">
+            <!-- Offline / Syncing Status Pill -->
+            <div class="offline-status-banner" id="offlineStatusBanner" hidden aria-live="polite"></div>
             <!-- Clear One-Tap Push Permission Banner (shown when signed in & push not yet enabled) -->
             <div class="push-prompt-banner" id="pushPromptBanner" hidden>
                 <div class="push-prompt-text">

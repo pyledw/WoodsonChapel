@@ -1,24 +1,76 @@
 /**
  * Woodson Chapel PWA Service Worker
- * Network-first strategy so deployed updates always appear immediately,
- * with cache fallback for offline resilience. Never caches /study/api.php.
+ * Offline-first precaching of all Study Game question packs, assets, and website pages.
+ * Network-first strategy when online so deployed updates appear immediately,
+ * with cache fallback (including ignoreSearch for ?v= cache-busted assets) when offline.
+ * Never caches /study/api.php.
  */
-const CACHE_NAME = 'woodson-pwa-v2026-12-14-10';
+const CACHE_NAME = 'woodson-pwa-v2026-12-15-7';
 const PRECACHE_URLS = [
     '/',
-    '/study/',
+    '/index.php',
+    '/visit.php',
+    '/classes.php',
+    '/ministries.php',
+    '/community.php',
+    '/leadership.php',
+    '/events.php',
     '/manifest.webmanifest',
+    '/assets/css/woodson.css',
+    '/assets/css/themes.css',
+    '/assets/js/woodson.js',
+    '/assets/js/pwa-install.js',
     '/assets/img/pwa-192.png',
     '/assets/img/pwa-512.png',
     '/assets/img/apple-touch-icon.png',
-    '/assets/img/favicon-32.png'
+    '/assets/img/favicon-32.png',
+    '/assets/img/favicon.ico',
+    '/assets/img/logo-color.png',
+    '/assets/img/logo-white.png',
+    '/study/',
+    '/study/study.css',
+    '/study/study.js',
+    '/study/study-data.js',
+    '/study/study-extra-data.js',
+    '/study/study-pillars-data.js',
+    '/study/study-lesser-data.js',
+    '/study/study-more-data.js',
+    '/study/study-expert-data.js',
+    '/study/study-library-pack.js',
+    '/study/study-expanded-pack.js',
+    '/study/study-hard-expert-pack.js',
+    '/study/study-tiered-pack.js',
+    '/study/study-sermon-data.js',
+    '/study/packs/pack-ot-judges-prophets.js',
+    '/study/packs/pack-jesus-miracles-covenants.js',
+    '/study/packs/pack-church-paul-revelation.js',
+    '/study/packs/pack-women-wisdom-geography.js',
+    '/study/packs/pack-lesser-characters-verses.js',
+    '/study/packs/pack-worship-pillars-books.js',
+    '/study/packs/pack-2000-a.js',
+    '/study/packs/pack-2000-b.js',
+    '/study/packs/pack-2000-c.js'
 ];
+
+async function warmCacheUrls(urls) {
+    const cache = await caches.open(CACHE_NAME);
+    const list = Array.isArray(urls) && urls.length ? urls : PRECACHE_URLS;
+    await Promise.all(list.map(async (u) => {
+        try {
+            const req = new Request(u, { credentials: 'same-origin' });
+            const existing = await cache.match(req, { ignoreSearch: true });
+            if (existing) return;
+            const res = await fetch(req);
+            if (res && res.status === 200 && res.type === 'basic') {
+                await cache.put(req, res.clone());
+            }
+        } catch (e) {}
+    }));
+}
 
 self.addEventListener('install', (event) => {
     event.waitUntil(
-        caches.open(CACHE_NAME)
-            .then((cache) => cache.addAll(PRECACHE_URLS).catch(() => {}))
-            .then(() => self.skipWaiting())
+        warmCacheUrls(PRECACHE_URLS).then(() => self.skipWaiting())
     );
 });
 
@@ -46,8 +98,103 @@ self.addEventListener('fetch', (event) => {
                 }
                 return res;
             })
-            .catch(() => caches.match(req).then((cached) => cached || caches.match('/')))
+            .catch(async () => {
+                const cache = await caches.open(CACHE_NAME);
+                const exact = await cache.match(req);
+                if (exact) return exact;
+                const noQuery = await cache.match(req, { ignoreSearch: true });
+                if (noQuery) return noQuery;
+                if (req.mode === 'navigate') {
+                    if (url.pathname.startsWith('/study')) {
+                        const studyFallback = await cache.match('/study/', { ignoreSearch: true });
+                        if (studyFallback) return studyFallback;
+                    }
+                    const homeFallback = await cache.match('/', { ignoreSearch: true });
+                    if (homeFallback) return homeFallback;
+                }
+                return new Response('Offline', { status: 503, statusText: 'Offline' });
+            })
     );
+});
+
+function classifyNotification(urlStr, explicitCategory, explicitPartnerId) {
+    const u = String(urlStr || '/study/');
+    let category = explicitCategory || '';
+    let partnerId = (explicitPartnerId !== undefined && explicitPartnerId !== null) ? Number(explicitPartnerId) : null;
+
+    if (!category) {
+        const chatMatch = u.match(/[?&]chat=(\d+)/);
+        if (chatMatch) {
+            category = 'message';
+            partnerId = Number(chatMatch[1]);
+        } else if (u.indexOf('tab=mailbox') !== -1) {
+            category = 'announcement';
+            partnerId = 0;
+        } else if (u.indexOf('/visit') !== -1) {
+            category = 'service';
+        } else {
+            category = 'study';
+        }
+    }
+
+    let tag = 'woodson-daily-study';
+    if (category === 'message' && partnerId !== null && !isNaN(partnerId)) {
+        tag = 'woodson-chat-' + partnerId;
+    } else if (category === 'announcement') {
+        tag = 'woodson-announcement';
+    } else if (category === 'service') {
+        tag = 'woodson-service-reminder';
+    }
+    return { category, partnerId, tag };
+}
+
+function shouldCloseNotification(n, opts) {
+    const categories = Array.isArray(opts && opts.categories) ? opts.categories : null;
+    const targetPartner = (opts && opts.partnerId !== undefined && opts.partnerId !== null) ? Number(opts.partnerId) : null;
+    const d = (n && n.data && typeof n.data === 'object') ? n.data : {};
+    const inferred = classifyNotification(d.url || '', d.category || '', d.partnerId);
+    const cat = d.category || inferred.category;
+    const pid = (d.partnerId !== undefined && d.partnerId !== null) ? Number(d.partnerId) : inferred.partnerId;
+
+    if (categories && categories.indexOf(cat) === -1) {
+        return false;
+    }
+    if (targetPartner !== null && (cat === 'message' || cat === 'announcement')) {
+        if (pid === null || isNaN(pid)) return targetPartner === 0;
+        return pid === targetPartner;
+    }
+    return true;
+}
+
+self.addEventListener('message', (event) => {
+    const msg = event.data;
+    if (!msg) return;
+    if (msg.type === 'WARM_OFFLINE_CACHE') {
+        event.waitUntil(warmCacheUrls(msg.urls || PRECACHE_URLS));
+        return;
+    }
+    if (msg.type !== 'DISMISS_NOTIFICATIONS') return;
+    event.waitUntil(
+        self.registration.getNotifications().then((list) => {
+            list.forEach((n) => {
+                if (shouldCloseNotification(n, msg)) {
+                    n.close();
+                }
+            });
+        }).catch(() => {})
+    );
+});
+
+self.addEventListener('sync', (event) => {
+    if (event.tag === 'woodson-progress-sync') {
+        event.waitUntil(
+            clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+                windowClients.forEach((c) => {
+                    try { c.postMessage({ type: 'TRIGGER_PROGRESS_SYNC' }); } catch (e) {}
+                });
+            }).catch(() => {})
+        );
+    }
 });
 
 self.addEventListener('push', (event) => {
@@ -62,6 +209,9 @@ self.addEventListener('push', (event) => {
     } catch (e) {
         if (event.data) data.body = event.data.text();
     }
+    const targetUrl = data.url || '/study/?tab=mailbox';
+    const meta = classifyNotification(targetUrl, data.category, data.partnerId);
+
     event.waitUntil(
         clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
             // Do not show a push banner if the user is already actively viewing /study
@@ -73,7 +223,13 @@ self.addEventListener('push', (event) => {
                 body: data.body,
                 icon: data.icon || '/assets/img/pwa-192.png',
                 badge: data.badge || '/assets/img/logo-white.png',
-                data: { url: data.url || '/study/?tab=mailbox' }
+                tag: data.tag || meta.tag,
+                renotify: (meta.category === 'message' || meta.category === 'announcement'),
+                data: {
+                    url: targetUrl,
+                    category: meta.category,
+                    partnerId: meta.partnerId
+                }
             });
         })
     );

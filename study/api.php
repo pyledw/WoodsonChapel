@@ -55,6 +55,8 @@ function default_progress(): array {
         'streakFreezes' => 0,
         'activeDates' => [],
         'frozenDates' => [],
+        'dailyDoneDate' => '',
+        'dailyDoneModes' => [],
         'updatedAt' => date('c'),
     ];
 }
@@ -216,6 +218,8 @@ function sanitize_progress(array $raw): array {
         'streakFreezes' => max(0, min(5, (int)($raw['streakFreezes'] ?? 0))),
         'activeDates' => sanitize_string_list($raw['activeDates'] ?? [], 60),
         'frozenDates' => sanitize_string_list($raw['frozenDates'] ?? [], 60),
+        'dailyDoneDate' => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($raw['dailyDoneDate'] ?? '')) ? (string)$raw['dailyDoneDate'] : '',
+        'dailyDoneModes' => sanitize_string_list($raw['dailyDoneModes'] ?? [], 15),
         'updatedAt' => date('c'),
     ];
 }
@@ -225,6 +229,42 @@ function decode_progress(?string $json): array {
     $decoded = json_decode($json, true);
     if (!is_array($decoded)) return default_progress();
     return array_merge(default_progress(), $decoded);
+}
+
+function merge_progress(array $existing, array $incoming): array {
+    $a = sanitize_progress($existing);
+    $b = sanitize_progress($incoming);
+
+    $dailyDate = $a['dailyDoneDate'];
+    $dailyModes = $a['dailyDoneModes'];
+    if ($b['dailyDoneDate'] !== '' && $b['dailyDoneDate'] > $a['dailyDoneDate']) {
+        $dailyDate = $b['dailyDoneDate'];
+        $dailyModes = $b['dailyDoneModes'];
+    } elseif ($b['dailyDoneDate'] !== '' && $b['dailyDoneDate'] === $a['dailyDoneDate']) {
+        $dailyModes = sanitize_string_list(array_merge($a['dailyDoneModes'], $b['dailyDoneModes']), 15);
+    }
+
+    return [
+        'xp' => max($a['xp'], $b['xp']),
+        'answered' => max($a['answered'], $b['answered']),
+        'correct' => max($a['correct'], $b['correct']),
+        'streak' => max($a['streak'], $b['streak']),
+        'bestStreak' => max($a['bestStreak'], $b['bestStreak']),
+        'perfectRounds' => max($a['perfectRounds'], $b['perfectRounds']),
+        'booksSorted' => max($a['booksSorted'], $b['booksSorted']),
+        'booksStudied' => sanitize_string_list(array_merge($a['booksStudied'], $b['booksStudied']), 66),
+        'completedUnits' => sanitize_string_list(array_merge($a['completedUnits'], $b['completedUnits']), 500),
+        'answeredCorrectIds' => sanitize_string_list(array_merge($a['answeredCorrectIds'], $b['answeredCorrectIds']), 2500),
+        'studiedIds' => sanitize_string_list(array_merge($a['studiedIds'], $b['studiedIds']), 2500),
+        'dailyStreak' => max($a['dailyStreak'], $b['dailyStreak']),
+        'bestDailyStreak' => max($a['bestDailyStreak'], $b['bestDailyStreak']),
+        'streakFreezes' => max($a['streakFreezes'], $b['streakFreezes']),
+        'activeDates' => sanitize_string_list(array_merge($a['activeDates'], $b['activeDates']), 60),
+        'frozenDates' => sanitize_string_list(array_merge($a['frozenDates'], $b['frozenDates']), 60),
+        'dailyDoneDate' => $dailyDate,
+        'dailyDoneModes' => $dailyModes,
+        'updatedAt' => date('c'),
+    ];
 }
 
 function current_user_row(PDO $pdo): ?array {
@@ -572,9 +612,14 @@ if ($action === 'save') {
     }
 
     $clean = sanitize_progress($raw);
-    // Guard against client-side XP tampering (cap gain per save to +250 XP)
+    $isMerge = !empty($input['merge']);
+    // Guard against client-side XP tampering (+250 per normal save; +2500 for merged offline sessions)
     $existingProg = decode_progress((string)$row['progress_json']);
-    $maxAllowedXp = ((int)$existingProg['xp']) + 250;
+    if ($isMerge) {
+        $clean = merge_progress($existingProg, $clean);
+    }
+    $maxDelta = $isMerge ? 2500 : 250;
+    $maxAllowedXp = ((int)$existingProg['xp']) + $maxDelta;
     if ($clean['xp'] > $maxAllowedXp) {
         $clean['xp'] = $maxAllowedXp;
     }
@@ -889,7 +934,10 @@ if (strpos($action, 'admin_') === 0) {
         if (!$subs) {
             respond(['ok' => true, 'sent' => 0, 'failed' => 0, 'deliveredToMailbox' => count($recipientIds)]);
         }
-        $res = woodson_send_push_batch($pdo, $dataDir, $subs, $title ?: 'Woodson Chapel', $body, $url ?: '/study/?tab=mailbox');
+        $pushUrl = ($url && $url !== '/study/?tab=mailbox')
+            ? $url
+            : ('/study/?tab=mailbox&chat=' . (int)$meRow['id']);
+        $res = woodson_send_push_batch($pdo, $dataDir, $subs, $title ?: 'Woodson Chapel', $body, $pushUrl);
         respond(array_merge(['ok' => true, 'deliveredToMailbox' => count($recipientIds)], $res));
     }
 
@@ -1085,6 +1133,13 @@ if ($action === 'church_checkin') {
 
     $p = decode_progress((string)$meRow['progress_json']);
     $p['xp'] = min(500000, ((int)$p['xp']) + $xpAwarded);
+    if (($p['dailyDoneDate'] ?? '') !== $today || !is_array($p['dailyDoneModes'] ?? null)) {
+        $p['dailyDoneDate'] = $today;
+        $p['dailyDoneModes'] = [];
+    }
+    if (!in_array('checkin', $p['dailyDoneModes'], true)) {
+        $p['dailyDoneModes'][] = 'checkin';
+    }
     $p['updatedAt'] = date('c');
     $pdo->prepare('UPDATE users SET progress_json = ?, updated_at = ? WHERE id = ?')
         ->execute([json_encode($p, JSON_UNESCAPED_UNICODE), date('c'), $meId]);

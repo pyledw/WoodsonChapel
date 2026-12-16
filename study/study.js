@@ -32,6 +32,16 @@
     var STORAGE_SESSIONS = 'woodson_study_sessions_v1';
     var STORAGE_DAILY_DONE = 'woodson_study_daily_done_v1';
     var STORAGE_REMINDER = 'woodson_study_reminder_v1';
+    var STORAGE_CACHED_USER = 'woodson_study_cached_user_v1';
+    var STORAGE_LAST_SYNCED = 'woodson_study_last_synced_v1';
+    var STORAGE_PENDING_SYNC = 'woodson_study_pending_sync_v1';
+    var STORAGE_CACHED_LB = 'woodson_study_cached_lb_v1';
+
+    var DAILY_ONCE_MODES = ['sermon', 'all', 'lightning', 'survival', 'daily', 'bookpoints'];
+
+    function isDailyOnceArenaMode(unitId, levelKey) {
+        return !levelKey && DAILY_ONCE_MODES.indexOf(unitId) !== -1;
+    }
 
     function getTodayDateKey() {
         var d = new Date();
@@ -39,28 +49,57 @@
     }
 
     function loadDailyDoneMap() {
-        try {
-            var raw = localStorage.getItem(STORAGE_DAILY_DONE);
-            if (!raw) return {};
-            var parsed = JSON.parse(raw);
-            if (!parsed || parsed.date !== getTodayDateKey()) return {};
-            return parsed.modes || {};
-        } catch (e) {
-            return {};
+        var today = getTodayDateKey();
+        var modes = {};
+        if (progress && progress.dailyDoneDate === today && Array.isArray(progress.dailyDoneModes)) {
+            progress.dailyDoneModes.forEach(function (k) {
+                if (k) modes[k] = true;
+            });
         }
+        if (!authUser) {
+            try {
+                var raw = localStorage.getItem(STORAGE_DAILY_DONE);
+                if (raw) {
+                    var parsed = JSON.parse(raw);
+                    if (parsed && parsed.date === today && parsed.modes) {
+                        Object.keys(parsed.modes).forEach(function (k) {
+                            if (parsed.modes[k]) modes[k] = true;
+                        });
+                    }
+                }
+            } catch (e) {}
+        }
+        return modes;
+    }
+
+    function isDailyModeDone(modeKey) {
+        if (!modeKey) return false;
+        return !!loadDailyDoneMap()[modeKey];
     }
 
     function markDailyModeDone(modeKey) {
         if (!modeKey) return;
-        try {
-            var modes = loadDailyDoneMap();
-            modes[modeKey] = true;
-            localStorage.setItem(STORAGE_DAILY_DONE, JSON.stringify({
-                date: getTodayDateKey(),
-                modes: modes
-            }));
-            updateDailyModeHighlights();
-        } catch (e) {}
+        var today = getTodayDateKey();
+        if (progress) {
+            if (progress.dailyDoneDate !== today || !Array.isArray(progress.dailyDoneModes)) {
+                progress.dailyDoneDate = today;
+                progress.dailyDoneModes = [];
+            }
+            if (progress.dailyDoneModes.indexOf(modeKey) === -1) {
+                progress.dailyDoneModes.push(modeKey);
+            }
+        }
+        if (!authUser) {
+            try {
+                var modes = loadDailyDoneMap();
+                modes[modeKey] = true;
+                localStorage.setItem(STORAGE_DAILY_DONE, JSON.stringify({
+                    date: today,
+                    modes: modes
+                }));
+            } catch (e) {}
+        }
+        updateDailyModeHighlights();
     }
 
     function dateKeyOffset(daysAgo) {
@@ -153,19 +192,34 @@
     function updateDailyModeHighlights() {
         var done = loadDailyDoneMap();
         var map = [
-            { id: 'startLastSermonBtn', key: 'sermon' },
-            { id: 'startQuickMixBtn', key: 'all' },
-            { id: 'startLightningBtn', key: 'lightning' },
-            { id: 'startSurvivalBtn', key: 'survival' },
-            { id: 'startDailyChallengeBtn', key: 'daily' },
-            { id: 'startBookPointsQuizBtn', key: 'bookpoints' }
+            { id: 'startLastSermonBtn', key: 'sermon', lockWhenDone: true },
+            { id: 'startQuickMixBtn', key: 'all', lockWhenDone: true },
+            { id: 'startLightningBtn', key: 'lightning', lockWhenDone: true },
+            { id: 'startSurvivalBtn', key: 'survival', lockWhenDone: true },
+            { id: 'startDailyChallengeBtn', key: 'daily', lockWhenDone: true },
+            { id: 'startBookPointsQuizBtn', key: 'bookpoints', lockWhenDone: true },
+            { id: 'churchCheckInBtn', key: 'checkin', lockWhenDone: false }
         ];
         map.forEach(function (item) {
             var btn = document.getElementById(item.id);
             if (!btn) return;
+            if (!btn.hasAttribute('data-base-title')) {
+                btn.setAttribute('data-base-title', btn.getAttribute('title') || '');
+            }
             var isDone = !!done[item.key];
             btn.classList.toggle('is-done-today', isDone);
             btn.setAttribute('data-done-today', isDone ? 'true' : 'false');
+            if (item.lockWhenDone) {
+                btn.disabled = isDone;
+                btn.setAttribute('aria-disabled', isDone ? 'true' : 'false');
+                if (isDone) {
+                    btn.title = 'Completed today — resets tomorrow!';
+                } else {
+                    var baseTitle = btn.getAttribute('data-base-title') || '';
+                    if (baseTitle) btn.title = baseTitle;
+                    else btn.removeAttribute('title');
+                }
+            }
         });
     }
 
@@ -357,20 +411,176 @@
             bestDailyStreak: 0,
             streakFreezes: 0,
             activeDates: [],
-            frozenDates: []
+            frozenDates: [],
+            dailyDoneDate: '',
+            dailyDoneModes: []
         };
     }
 
     var authUser = null; // { id, name, picture } when signed in via OAuth
     var progress = defaultProgress();
+    var isFlushingOfflineSync = false;
+
+    function normalizeProgress(raw) {
+        var p = Object.assign(defaultProgress(), raw || {});
+        if (!Array.isArray(p.completedUnits)) p.completedUnits = [];
+        if (!Array.isArray(p.booksStudied)) p.booksStudied = [];
+        if (!Array.isArray(p.answeredCorrectIds)) p.answeredCorrectIds = [];
+        if (!Array.isArray(p.studiedIds)) p.studiedIds = [];
+        if (!Array.isArray(p.activeDates)) p.activeDates = [];
+        if (!Array.isArray(p.frozenDates)) p.frozenDates = [];
+        if (!Array.isArray(p.dailyDoneModes)) p.dailyDoneModes = [];
+        return p;
+    }
+
+    function unionStringArrays(a, b) {
+        var out = [];
+        var seen = {};
+        (Array.isArray(a) ? a : []).concat(Array.isArray(b) ? b : []).forEach(function (v) {
+            var s = String(v || '');
+            if (s && !seen[s]) {
+                seen[s] = true;
+                out.push(s);
+            }
+        });
+        return out;
+    }
+
+    function mergeProgressClient(serverRaw, localRaw, baseRaw) {
+        var srv = normalizeProgress(serverRaw);
+        var loc = normalizeProgress(localRaw);
+        var base = baseRaw ? normalizeProgress(baseRaw) : null;
+
+        function mergeCounter(field) {
+            var sVal = Number(srv[field] || 0);
+            var lVal = Number(loc[field] || 0);
+            if (base) {
+                var delta = Math.max(0, lVal - Number(base[field] || 0));
+                return Math.max(sVal, lVal, sVal + delta);
+            }
+            return Math.max(sVal, lVal);
+        }
+
+        var dailyDate = srv.dailyDoneDate || '';
+        var dailyModes = srv.dailyDoneModes.slice();
+        if (loc.dailyDoneDate && loc.dailyDoneDate > dailyDate) {
+            dailyDate = loc.dailyDoneDate;
+            dailyModes = loc.dailyDoneModes.slice();
+        } else if (loc.dailyDoneDate && loc.dailyDoneDate === dailyDate) {
+            dailyModes = unionStringArrays(srv.dailyDoneModes, loc.dailyDoneModes);
+        }
+
+        return normalizeProgress({
+            xp: mergeCounter('xp'),
+            answered: mergeCounter('answered'),
+            correct: mergeCounter('correct'),
+            streak: Math.max(srv.streak || 0, loc.streak || 0),
+            bestStreak: Math.max(srv.bestStreak || 0, loc.bestStreak || 0),
+            perfectRounds: mergeCounter('perfectRounds'),
+            booksSorted: mergeCounter('booksSorted'),
+            booksStudied: unionStringArrays(srv.booksStudied, loc.booksStudied),
+            completedUnits: unionStringArrays(srv.completedUnits, loc.completedUnits),
+            answeredCorrectIds: unionStringArrays(srv.answeredCorrectIds, loc.answeredCorrectIds),
+            studiedIds: unionStringArrays(srv.studiedIds, loc.studiedIds),
+            dailyStreak: Math.max(srv.dailyStreak || 0, loc.dailyStreak || 0),
+            bestDailyStreak: Math.max(srv.bestDailyStreak || 0, loc.bestDailyStreak || 0),
+            streakFreezes: Math.max(srv.streakFreezes || 0, loc.streakFreezes || 0),
+            activeDates: unionStringArrays(srv.activeDates, loc.activeDates),
+            frozenDates: unionStringArrays(srv.frozenDates, loc.frozenDates),
+            dailyDoneDate: dailyDate,
+            dailyDoneModes: dailyModes
+        });
+    }
+
+    function saveCachedUser(user) {
+        try {
+            if (user) localStorage.setItem(STORAGE_CACHED_USER, JSON.stringify(user));
+            else localStorage.removeItem(STORAGE_CACHED_USER);
+        } catch (e) {}
+    }
+
+    function loadCachedUser() {
+        try {
+            var raw = localStorage.getItem(STORAGE_CACHED_USER);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function saveLastSyncedProgress(prog) {
+        try {
+            if (prog) localStorage.setItem(STORAGE_LAST_SYNCED, JSON.stringify(normalizeProgress(prog)));
+            else localStorage.removeItem(STORAGE_LAST_SYNCED);
+        } catch (e) {}
+    }
+
+    function loadLastSyncedProgress() {
+        try {
+            var raw = localStorage.getItem(STORAGE_LAST_SYNCED);
+            return raw ? normalizeProgress(JSON.parse(raw)) : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function loadPendingSync() {
+        try {
+            var raw = localStorage.getItem(STORAGE_PENDING_SYNC);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function markPendingSync() {
+        try {
+            var existing = loadPendingSync();
+            var base = (existing && existing.base) ? existing.base : (loadLastSyncedProgress() || normalizeProgress(progress));
+            localStorage.setItem(STORAGE_PENDING_SYNC, JSON.stringify({
+                pending: true,
+                base: base,
+                updatedAt: Date.now()
+            }));
+        } catch (e) {}
+        if ('serviceWorker' in navigator && 'SyncManager' in window) {
+            navigator.serviceWorker.ready.then(function (reg) {
+                if (reg && reg.sync) reg.sync.register('woodson-progress-sync').catch(function () {});
+            }).catch(function () {});
+        }
+        updateOfflineStatusBanner();
+    }
+
+    function clearPendingSync() {
+        try { localStorage.removeItem(STORAGE_PENDING_SYNC); } catch (e) {}
+        updateOfflineStatusBanner();
+    }
+
+    function updateOfflineStatusBanner() {
+        var el = document.getElementById('offlineStatusBanner');
+        if (!el) return;
+        var pending = loadPendingSync();
+        var isOffline = (typeof navigator !== 'undefined' && navigator.onLine === false);
+        if (isOffline) {
+            el.className = 'offline-status-banner';
+            el.textContent = pending && pending.pending
+                ? 'Offline Mode — progress saved on this device and will sync automatically when back online.'
+                : 'Offline Mode — all Bible Basics questions are available offline.';
+            el.hidden = false;
+        } else if (isFlushingOfflineSync || (pending && pending.pending && authUser)) {
+            el.className = 'offline-status-banner is-syncing';
+            el.textContent = 'Syncing your offline progress with the server...';
+            el.hidden = false;
+        } else {
+            el.hidden = true;
+        }
+    }
 
     function loadGuestLocal() {
         try {
             var raw = localStorage.getItem(STORAGE_PROG);
             if (raw) {
-                progress = Object.assign(defaultProgress(), JSON.parse(raw));
-                if (!Array.isArray(progress.completedUnits)) progress.completedUnits = [];
-                if (!Array.isArray(progress.booksStudied)) progress.booksStudied = [];
+                progress = normalizeProgress(JSON.parse(raw));
             }
         } catch (e) {}
     }
@@ -386,35 +596,176 @@
         renderAllProgress();
         if (!authUser) return;
 
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            markPendingSync();
+            return;
+        }
+
+        var pending = loadPendingSync();
+        var shouldMerge = !!(pending && pending.pending);
+
         fetch('api.php?action=save', {
             method: 'POST',
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ progress: progress })
-        }).catch(function () {});
+            body: JSON.stringify({ progress: progress, merge: shouldMerge })
+        })
+            .then(function (r) {
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                return r.json();
+            })
+            .then(function (res) {
+                if (res && res.ok && res.progress) {
+                    progress = normalizeProgress(res.progress);
+                    saveGuestLocal();
+                    saveLastSyncedProgress(progress);
+                    clearPendingSync();
+                    renderAllProgress();
+                } else {
+                    markPendingSync();
+                }
+            })
+            .catch(function () {
+                markPendingSync();
+            });
+    }
+
+    function flushOfflineSyncIfNeeded(showToast) {
+        if (isFlushingOfflineSync) return Promise.resolve(false);
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            updateOfflineStatusBanner();
+            return Promise.resolve(false);
+        }
+        var pending = loadPendingSync();
+        if (!pending || !pending.pending) {
+            updateOfflineStatusBanner();
+            return Promise.resolve(false);
+        }
+        isFlushingOfflineSync = true;
+        updateOfflineStatusBanner();
+
+        var localSnapshot = normalizeProgress(progress);
+        return fetch('api.php?action=me', { credentials: 'same-origin' })
+            .then(function (r) { return r.json(); })
+            .then(function (meRes) {
+                if (!meRes || !meRes.ok || !meRes.authenticated || !meRes.user) {
+                    isFlushingOfflineSync = false;
+                    updateOfflineStatusBanner();
+                    return false;
+                }
+                authUser = meRes.user;
+                saveCachedUser(authUser);
+                var merged = mergeProgressClient(meRes.progress || {}, localSnapshot, pending.base || null);
+                progress = merged;
+                saveGuestLocal();
+                return fetch('api.php?action=save', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ progress: merged, merge: true })
+                })
+                    .then(function (r) { return r.json(); })
+                    .then(function (saveRes) {
+                        isFlushingOfflineSync = false;
+                        if (saveRes && saveRes.ok && saveRes.progress) {
+                            progress = normalizeProgress(saveRes.progress);
+                            saveGuestLocal();
+                            saveLastSyncedProgress(progress);
+                            clearPendingSync();
+                            renderAllProgress();
+                            loadLeaderboard();
+                            if (showToast && typeof showCornerToast === 'function') {
+                                showCornerToast('✓ Back online — progress synced!', true);
+                            }
+                            return true;
+                        }
+                        updateOfflineStatusBanner();
+                        return false;
+                    });
+            })
+            .catch(function () {
+                isFlushingOfflineSync = false;
+                updateOfflineStatusBanner();
+                return false;
+            });
+    }
+
+    function warmOfflineResourcesInBackground() {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.ready.then(function (reg) {
+                if (reg && reg.active) {
+                    reg.active.postMessage({ type: 'WARM_OFFLINE_CACHE' });
+                }
+            }).catch(function () {});
+        }
+    }
+
+    window.addEventListener('online', function () {
+        updateOfflineStatusBanner();
+        warmOfflineResourcesInBackground();
+        flushOfflineSyncIfNeeded(true).then(function (synced) {
+            if (!synced) {
+                fetchMe();
+                loadLeaderboard();
+            }
+        });
+    });
+
+    window.addEventListener('offline', function () {
+        updateOfflineStatusBanner();
+    });
+
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('message', function (ev) {
+            if (ev.data && ev.data.type === 'TRIGGER_PROGRESS_SYNC') {
+                flushOfflineSyncIfNeeded(false);
+            }
+        });
     }
 
     // --- OAuth Session Check & Google Identity Services ---
     function fetchMe() {
+        loadGuestLocal();
+        var cachedUser = loadCachedUser();
+        var pending = loadPendingSync();
+
         return fetch('api.php?action=me', { credentials: 'same-origin' })
             .then(function (r) { return r.json(); })
             .then(function (res) {
                 if (res && res.ok && res.authenticated && res.user) {
                     authUser = res.user;
-                    progress = Object.assign(defaultProgress(), res.progress || {});
-                    if (!Array.isArray(progress.completedUnits)) progress.completedUnits = [];
-                    if (!Array.isArray(progress.booksStudied)) progress.booksStudied = [];
-                    saveGuestLocal();
+                    saveCachedUser(authUser);
+                    var serverProg = normalizeProgress(res.progress || {});
+                    if (pending && pending.pending) {
+                        progress = mergeProgressClient(serverProg, progress, pending.base || null);
+                        saveGuestLocal();
+                        renderAllProgress();
+                        flushOfflineSyncIfNeeded(true);
+                    } else {
+                        progress = serverProg;
+                        saveGuestLocal();
+                        saveLastSyncedProgress(progress);
+                        renderAllProgress();
+                    }
                 } else {
                     authUser = null;
+                    saveCachedUser(null);
                     loadGuestLocal();
+                    renderAllProgress();
                 }
-                renderAllProgress();
+                updateOfflineStatusBanner();
                 return res;
             })
             .catch(function () {
+                // Offline fallback: restore cached signed-in user & local progress seamlessly
+                if (cachedUser) {
+                    authUser = cachedUser;
+                }
                 loadGuestLocal();
                 renderAllProgress();
+                updateOfflineStatusBanner();
+                return { ok: true, offline: true, authenticated: !!authUser, user: authUser, progress: progress };
             });
     }
 
@@ -502,10 +853,11 @@
                     throw new Error((res && res.error) || 'Authentication failed.');
                 }
                 authUser = res.user;
-                progress = Object.assign(defaultProgress(), res.progress || {});
-                if (!Array.isArray(progress.completedUnits)) progress.completedUnits = [];
-                if (!Array.isArray(progress.booksStudied)) progress.booksStudied = [];
+                saveCachedUser(authUser);
+                progress = normalizeProgress(res.progress || {});
                 saveGuestLocal();
+                saveLastSyncedProgress(progress);
+                clearPendingSync();
                 renderAllProgress();
                 closeLoginModal();
                 ensurePushSubscribedOnLogin();
@@ -527,7 +879,11 @@
         fetch('api.php?action=logout', { method: 'POST', credentials: 'same-origin' })
             .finally(function () {
                 authUser = null;
+                saveCachedUser(null);
+                saveLastSyncedProgress(null);
+                clearPendingSync();
                 progress = defaultProgress();
+                saveGuestLocal();
                 renderAllProgress();
                 loadLeaderboard();
             });
@@ -544,82 +900,99 @@
     // --- Overall Leaderboard (ALL tracked users) ---
     var selectedLeaderboardGroupId = 0;
 
-    function loadLeaderboard() {
+    function renderLeaderboardPayload(res, isOfflineCache) {
         var box = document.getElementById('leaderboardList');
         var meta = document.getElementById('leaderboardTotalMeta');
         var pillsWrap = document.getElementById('leaderboardGroupPills');
+        if (!box) return;
+
+        if (pillsWrap && res && res.ok) {
+            var avail = Array.isArray(res.availableGroups) ? res.availableGroups : [];
+            if (avail.length > 0) {
+                pillsWrap.hidden = false;
+                pillsWrap.innerHTML = '';
+                var allBtn = document.createElement('button');
+                allBtn.type = 'button';
+                allBtn.className = 'filter-pill' + (selectedLeaderboardGroupId === 0 ? ' is-active' : '');
+                allBtn.textContent = 'Overall';
+                allBtn.addEventListener('click', function () {
+                    selectedLeaderboardGroupId = 0;
+                    loadLeaderboard();
+                });
+                pillsWrap.appendChild(allBtn);
+
+                avail.forEach(function (g) {
+                    var gBtn = document.createElement('button');
+                    gBtn.type = 'button';
+                    gBtn.className = 'filter-pill' + (selectedLeaderboardGroupId === g.id ? ' is-active' : '');
+                    gBtn.textContent = g.name;
+                    gBtn.addEventListener('click', function () {
+                        selectedLeaderboardGroupId = g.id;
+                        loadLeaderboard();
+                    });
+                    pillsWrap.appendChild(gBtn);
+                });
+            } else {
+                pillsWrap.hidden = true;
+            }
+        }
+
+        if (!res || !res.ok || !res.leaders || !res.leaders.length) {
+            if (meta) meta.textContent = res && res.groupName ? ('Group: ' + res.groupName + ' · No members with XP yet.') : 'No tracked learners yet — sign in to be #1!';
+            box.innerHTML = '<p class="leaderboard-empty">Sign in and earn XP to appear on this leaderboard!</p>';
+            return;
+        }
+        if (meta) {
+            var scopeText = res.groupName ? ('Group: ' + res.groupName + ' · ') : 'Overall · ';
+            meta.textContent = scopeText + res.totalUsers + ' tracked learner' + (res.totalUsers === 1 ? '' : 's') + ' ranked by XP.' + (isOfflineCache ? ' (Cached offline)' : '');
+        }
+        box.innerHTML = '';
+        res.leaders.forEach(function (row) {
+            var div = document.createElement('div');
+            div.className = 'lb-row' + (row.isMe ? ' is-me' : '');
+
+            var rankText = row.rank <= 3 ? ['&#129351;', '&#129352;', '&#129353;'][row.rank - 1] : ('#' + row.rank);
+            var avatarHtml = row.picture
+                ? '<img src="' + escapeAttr(row.picture) + '" alt="" referrerpolicy="no-referrer">'
+                : escapeHtml((row.username || 'L').charAt(0).toUpperCase());
+
+            div.innerHTML =
+                '<span class="lb-rank' + (row.rank <= 3 ? ' top-3' : '') + '">' + rankText + '</span>' +
+                '<span class="lb-avatar">' + avatarHtml + '</span>' +
+                '<span class="lb-info">' +
+                    '<span class="lb-name">' + escapeHtml(row.username) + (row.isMe ? ' (You)' : '') + '</span>' +
+                    '<span class="lb-sub">' + row.accuracy + '% acc · &#128293; ' + row.bestStreak + ' · ' + row.booksStudiedCount + '/66 books</span>' +
+                '</span>' +
+                '<span class="lb-score">' +
+                    '<span class="lb-xp">' + row.xp + ' XP</span>' +
+                    '<span class="lb-lvl">Lvl ' + row.level + '</span>' +
+                '</span>';
+            box.appendChild(div);
+        });
+    }
+
+    function loadLeaderboard() {
+        var box = document.getElementById('leaderboardList');
         if (!box) return;
 
         var url = 'api.php?action=leaderboard' + (selectedLeaderboardGroupId > 0 ? ('&group_id=' + selectedLeaderboardGroupId) : '');
         fetch(url, { credentials: 'same-origin' })
             .then(function (r) { return r.json(); })
             .then(function (res) {
-                if (pillsWrap && res && res.ok) {
-                    var avail = Array.isArray(res.availableGroups) ? res.availableGroups : [];
-                    if (avail.length > 0) {
-                        pillsWrap.hidden = false;
-                        pillsWrap.innerHTML = '';
-                        var allBtn = document.createElement('button');
-                        allBtn.type = 'button';
-                        allBtn.className = 'filter-pill' + (selectedLeaderboardGroupId === 0 ? ' is-active' : '');
-                        allBtn.textContent = 'Overall';
-                        allBtn.addEventListener('click', function () {
-                            selectedLeaderboardGroupId = 0;
-                            loadLeaderboard();
-                        });
-                        pillsWrap.appendChild(allBtn);
-
-                        avail.forEach(function (g) {
-                            var gBtn = document.createElement('button');
-                            gBtn.type = 'button';
-                            gBtn.className = 'filter-pill' + (selectedLeaderboardGroupId === g.id ? ' is-active' : '');
-                            gBtn.textContent = g.name;
-                            gBtn.addEventListener('click', function () {
-                                selectedLeaderboardGroupId = g.id;
-                                loadLeaderboard();
-                            });
-                            pillsWrap.appendChild(gBtn);
-                        });
-                    } else {
-                        pillsWrap.hidden = true;
-                    }
+                if (res && res.ok && selectedLeaderboardGroupId === 0) {
+                    try { localStorage.setItem(STORAGE_CACHED_LB, JSON.stringify(res)); } catch (e) {}
                 }
-
-                if (!res || !res.ok || !res.leaders || !res.leaders.length) {
-                    if (meta) meta.textContent = res && res.groupName ? ('Group: ' + res.groupName + ' · No members with XP yet.') : 'No tracked learners yet — sign in to be #1!';
-                    box.innerHTML = '<p class="leaderboard-empty">Sign in and earn XP to appear on this leaderboard!</p>';
-                    return;
-                }
-                if (meta) {
-                    var scopeText = res.groupName ? ('Group: ' + res.groupName + ' · ') : 'Overall · ';
-                    meta.textContent = scopeText + res.totalUsers + ' tracked learner' + (res.totalUsers === 1 ? '' : 's') + ' ranked by XP.';
-                }
-                box.innerHTML = '';
-                res.leaders.forEach(function (row) {
-                    var div = document.createElement('div');
-                    div.className = 'lb-row' + (row.isMe ? ' is-me' : '');
-
-                    var rankText = row.rank <= 3 ? ['&#129351;', '&#129352;', '&#129353;'][row.rank - 1] : ('#' + row.rank);
-                    var avatarHtml = row.picture
-                        ? '<img src="' + escapeAttr(row.picture) + '" alt="" referrerpolicy="no-referrer">'
-                        : escapeHtml((row.username || 'L').charAt(0).toUpperCase());
-
-                    div.innerHTML =
-                        '<span class="lb-rank' + (row.rank <= 3 ? ' top-3' : '') + '">' + rankText + '</span>' +
-                        '<span class="lb-avatar">' + avatarHtml + '</span>' +
-                        '<span class="lb-info">' +
-                            '<span class="lb-name">' + escapeHtml(row.username) + (row.isMe ? ' (You)' : '') + '</span>' +
-                            '<span class="lb-sub">' + row.accuracy + '% acc · &#128293; ' + row.bestStreak + ' · ' + row.booksStudiedCount + '/66 books</span>' +
-                        '</span>' +
-                        '<span class="lb-score">' +
-                            '<span class="lb-xp">' + row.xp + ' XP</span>' +
-                            '<span class="lb-lvl">Lvl ' + row.level + '</span>' +
-                        '</span>';
-                    box.appendChild(div);
-                });
+                renderLeaderboardPayload(res, false);
             })
             .catch(function () {
-                box.innerHTML = '<p class="leaderboard-empty">Could not load leaderboard right now.</p>';
+                try {
+                    var cachedRaw = localStorage.getItem(STORAGE_CACHED_LB);
+                    if (cachedRaw) {
+                        renderLeaderboardPayload(JSON.parse(cachedRaw), true);
+                        return;
+                    }
+                } catch (e) {}
+                box.innerHTML = '<p class="leaderboard-empty">Offline — leaderboard will refresh when you reconnect.</p>';
             });
     }
 
@@ -1726,6 +2099,12 @@
     });
 
     function openQuiz(unitId, title, levelKey, forceRestart) {
+        if (isDailyOnceArenaMode(unitId, levelKey) && isDailyModeDone(unitId)) {
+            if (typeof showCornerToast === 'function') {
+                showCornerToast('✓ Already completed today — come back tomorrow!', true);
+            }
+            return;
+        }
         clearQuizTimers();
         pushQuizHistory();
         quizUnitId = unitId;
@@ -2066,10 +2445,16 @@
                 }
             }
         }
-        if (quizUnitId === 'sermon' || quizUnitId === 'all' || quizUnitId === 'lightning' || quizUnitId === 'survival' || quizUnitId === 'daily' || quizUnitId === 'bookpoints') {
+        var isDailyOnce = isDailyOnceArenaMode(quizUnitId, quizLevelKey);
+        if (isDailyOnce) {
             markDailyModeDone(quizUnitId);
         }
         syncProgress();
+
+        var restartBtn = document.getElementById('quizRestartBtn');
+        if (restartBtn) {
+            restartBtn.hidden = isDailyOnce;
+        }
 
         quizActiveArea.hidden = true;
         quizBottomBar.hidden = true;
@@ -2088,7 +2473,7 @@
             document.getElementById('quizSummaryXp').textContent = (quizRoundXp >= 0 ? '+' : '') + quizRoundXp + ' XP Net';
             document.getElementById('quizSummaryMsg').textContent = quizScore >= 10
                 ? 'Incredible endurance! +50 Survival bonus XP awarded!'
-                : 'Great run! Try again to push past 10 in Survival Mode.';
+                : 'Great run! Come back tomorrow to push past 10 in Survival Mode.';
             return;
         }
 
@@ -2098,7 +2483,7 @@
             document.getElementById('quizSummaryXp').textContent = xpLabel;
             document.getElementById('quizSummaryMsg').textContent = quizScore >= 10
                 ? 'Blazing fast! You crushed the Lightning Blitz!'
-                : 'Nice speed! Play again to beat your 60-second record.';
+                : 'Nice speed! Come back tomorrow to beat your 60-second record.';
             return;
         }
 
@@ -2847,9 +3232,96 @@
         return list;
     }
 
+    function classifyNotifMeta(n) {
+        var d = (n && n.data && typeof n.data === 'object') ? n.data : {};
+        var cat = d.category || '';
+        var pid = (d.partnerId !== undefined && d.partnerId !== null) ? Number(d.partnerId) : null;
+        var tag = String((n && n.tag) || '');
+        var url = String(d.url || '');
+        if (!cat) {
+            var chatTag = tag.match(/^woodson-chat-(\d+)$/);
+            var chatUrl = url.match(/[?&]chat=(\d+)/);
+            if (chatTag) {
+                cat = 'message';
+                pid = Number(chatTag[1]);
+            } else if (chatUrl) {
+                cat = 'message';
+                pid = Number(chatUrl[1]);
+            } else if (tag === 'woodson-announcement' || url.indexOf('tab=mailbox') !== -1) {
+                cat = 'announcement';
+                pid = 0;
+            } else if (tag === 'woodson-service-reminder' || url.indexOf('/visit') !== -1) {
+                cat = 'service';
+            } else {
+                cat = 'study';
+            }
+        }
+        return { category: cat, partnerId: pid };
+    }
+
+    function dismissAppNotifications(opts) {
+        if (!('serviceWorker' in navigator)) return;
+        var categories = (opts && Array.isArray(opts.categories)) ? opts.categories : null;
+        var targetPartner = (opts && opts.partnerId !== undefined && opts.partnerId !== null) ? Number(opts.partnerId) : null;
+        navigator.serviceWorker.ready.then(function (reg) {
+            if (reg && reg.active) {
+                try {
+                    reg.active.postMessage({
+                        type: 'DISMISS_NOTIFICATIONS',
+                        categories: categories,
+                        partnerId: targetPartner
+                    });
+                } catch (e) {}
+            }
+            if (reg && typeof reg.getNotifications === 'function') {
+                reg.getNotifications().then(function (list) {
+                    list.forEach(function (n) {
+                        var meta = classifyNotifMeta(n);
+                        if (categories && categories.indexOf(meta.category) === -1) return;
+                        if (targetPartner !== null && (meta.category === 'message' || meta.category === 'announcement')) {
+                            if (meta.partnerId === null || isNaN(meta.partnerId)) {
+                                if (targetPartner !== 0) return;
+                            } else if (meta.partnerId !== targetPartner) {
+                                return;
+                            }
+                        }
+                        try { n.close(); } catch (e) {}
+                    });
+                }).catch(function () {});
+            }
+        }).catch(function () {});
+    }
+
+    function syncAppBadge(unreadCount) {
+        try {
+            if (unreadCount > 0 && typeof navigator.setAppBadge === 'function') {
+                navigator.setAppBadge(unreadCount).catch(function () {});
+            } else if (typeof navigator.clearAppBadge === 'function') {
+                navigator.clearAppBadge().catch(function () {});
+            }
+        } catch (e) {}
+    }
+
+    function onStudyAppVisible() {
+        if (document.visibilityState && document.visibilityState !== 'visible') return;
+        // Opening or returning to the Study app auto-dismisses study & service reminders
+        dismissAppNotifications({ categories: ['study', 'service'] });
+        if (activeChatPartnerId !== null) {
+            dismissAppNotifications({ categories: ['message', 'announcement'], partnerId: activeChatPartnerId });
+        }
+        updateOfflineStatusBanner();
+        if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+            flushOfflineSyncIfNeeded(true);
+        }
+    }
+
+    document.addEventListener('visibilitychange', onStudyAppVisible);
+    window.addEventListener('focus', onStudyAppVisible);
+
     function openChatThread(partnerId, partnerName) {
         activeChatPartnerId = partnerId;
         activeChatPartnerName = partnerName || 'Conversation';
+        dismissAppNotifications({ categories: ['message', 'announcement'], partnerId: partnerId });
         renderMailboxList();
     }
 
@@ -2892,6 +3364,7 @@
                         bubblesEl.appendChild(b);
 
                         if (!m.mine && !m.isRead) {
+                            m.isRead = true;
                             fetch('api.php?action=message_mark_read', {
                                 method: 'POST',
                                 credentials: 'same-origin',
@@ -2901,6 +3374,7 @@
                         }
                     });
                     bubblesEl.scrollTop = bubblesEl.scrollHeight;
+                    dismissAppNotifications({ categories: ['message', 'announcement'], partnerId: activeChatPartnerId });
                 }
             }
             var typingEl = document.getElementById('chatTypingIndicator');
@@ -3033,6 +3507,10 @@
                     badgeEl.textContent = String(res.unread || 0);
                     badgeEl.hidden = !(res.unread > 0);
                 }
+                syncAppBadge(res.unread || 0);
+                if ((res.unread || 0) === 0) {
+                    dismissAppNotifications({ categories: ['message', 'announcement'] });
+                }
                 mailboxUsersCache = res.users || [];
                 mailboxInboxCache = res.messages || [];
                 mailboxSentCache = res.sentMessages || [];
@@ -3139,8 +3617,11 @@
                         if (res && res.ok) {
                             if (res.progress) {
                                 progress = Object.assign(defaultProgress(), res.progress);
+                                markDailyModeDone('checkin');
                                 saveGuestLocal();
                                 renderAllProgress();
+                            } else {
+                                markDailyModeDone('checkin');
                             }
                             loadLeaderboard();
                             triggerAnswerFx(true, res.isService ? 5 : 1);
@@ -3214,10 +3695,11 @@
                                 return;
                             }
                             authUser = res.user;
-                            progress = Object.assign(defaultProgress(), res.progress || {});
-                            if (!Array.isArray(progress.completedUnits)) progress.completedUnits = [];
-                            if (!Array.isArray(progress.booksStudied)) progress.booksStudied = [];
+                            saveCachedUser(authUser);
+                            progress = normalizeProgress(res.progress || {});
                             saveGuestLocal();
+                            saveLastSyncedProgress(progress);
+                            clearPendingSync();
                             renderAllProgress();
                             closeLoginModal();
                             ensurePushSubscribedOnLogin();
@@ -3244,6 +3726,7 @@
     initGoogleSignIn();
     initStudyControls();
     initStudyReminders();
+    onStudyAppVisible();
     startSorterRound();
     renderCharacters();
     renderAllProgress();
@@ -3261,11 +3744,14 @@
 
     fetchMe().then(function (res) {
         renderBooksKeyPoints();
+        updateOfflineStatusBanner();
+        warmOfflineResourcesInBackground();
         if (!res || !res.authenticated) {
-            openLoginModal();
-        } else {
+            if (!res || !res.offline) openLoginModal();
+        } else if (!res.offline) {
             ensurePushSubscribedOnLogin();
             loadMailbox();
+            loadLeaderboard();
         }
     });
 })();

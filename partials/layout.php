@@ -52,6 +52,52 @@ function woodson_render_header(string $activePage = 'home', string $pageTitle = 
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Woodson Chapel">
+    <script>
+        (function () {
+            try {
+                var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+                    || window.navigator.standalone === true;
+                if (!isStandalone) return;
+                var params = new URLSearchParams(window.location.search);
+                var pwaParam = params.get('pwa');
+                var path = window.location.pathname || '/';
+                var isHome = (path === '/' || path === '/index.php');
+                if (pwaParam === 'website') {
+                    localStorage.setItem('woodson_pwa_last_app', 'website');
+                    params.delete('pwa');
+                    var cleanUrl = path + (params.toString() ? ('?' + params.toString()) : '') + window.location.hash;
+                    if (window.history && window.history.replaceState) {
+                        window.history.replaceState(null, '', cleanUrl);
+                    }
+                    return;
+                }
+                var navEntry = (window.performance && performance.getEntriesByType) ? performance.getEntriesByType('navigation')[0] : null;
+                var isBackForward = !!(navEntry && navEntry.type === 'back_forward');
+                if (isHome && !document.referrer && !isBackForward && localStorage.getItem('woodson_pwa_last_app') === 'study') {
+                    window.location.replace('<?= $bp ?>study/');
+                    return;
+                }
+                localStorage.setItem('woodson_pwa_last_app', 'website');
+                if ('serviceWorker' in navigator) {
+                    var dismissSvc = function () {
+                        if (document.visibilityState && document.visibilityState !== 'visible') return;
+                        navigator.serviceWorker.ready.then(function (reg) {
+                            if (reg && reg.active) {
+                                reg.active.postMessage({ type: 'DISMISS_NOTIFICATIONS', categories: ['service'] });
+                            }
+                            if (reg && typeof reg.getNotifications === 'function') {
+                                reg.getNotifications({ tag: 'woodson-service-reminder' }).then(function (list) {
+                                    list.forEach(function (n) { try { n.close(); } catch (e) {} });
+                                }).catch(function () {});
+                            }
+                        }).catch(function () {});
+                    };
+                    dismissSvc();
+                    document.addEventListener('visibilitychange', dismissSvc);
+                }
+            } catch (e) {}
+        })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Lora:ital,wght@0,400;0,600;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Playfair+Display:ital,wght@0,500;0,600;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
