@@ -864,6 +864,7 @@
         renderUnitList();
         updateDailyModeHighlights();
         renderStreakCalendar();
+        if (typeof renderStudyLibrary === 'function') renderStudyLibrary();
     }
 
     function toggleClass(id, cls, on) {
@@ -901,6 +902,7 @@
             history.replaceState(null, '', u.pathname + u.search);
         } catch (e) {}
         if (tabName === 'leaderboard') loadLeaderboard();
+        if (tabName === 'study') renderStudyLibrary();
         if (tabName === 'mailbox') loadMailbox();
         if (tabName === 'admin') loadAdminOverview();
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1396,6 +1398,7 @@
                 lastStudyCreditAt = now;
                 progress.studiedIds.push(it.id);
                 progress.xp += STUDY_XP_REWARD;
+                recordDailyActivity(false);
                 syncProgress();
                 card.classList.add('is-studied');
                 markBtn.disabled = true;
