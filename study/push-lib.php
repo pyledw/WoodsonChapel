@@ -36,7 +36,7 @@ function woodson_get_vapid_keys(string $dataDir): ?array {
     }
 }
 
-function woodson_send_push_batch(PDO $pdo, string $dataDir, array $subRows, string $title, string $body, string $url = '/study/'): array {
+function woodson_send_push_batch(PDO $pdo, string $dataDir, array $subRows, string $title, string $body, string $url = '/study/', array $extra = []): array {
     if (!woodson_push_available()) {
         return ['sent' => 0, 'failed' => count($subRows), 'error' => 'WebPush library not installed.'];
     }
@@ -53,25 +53,42 @@ function woodson_send_push_batch(PDO $pdo, string $dataDir, array $subRows, stri
         ],
     ];
 
-    $webPush = new \Minishlink\WebPush\WebPush($auth);
-    $payload = json_encode([
+    // High urgency + 24h TTL ensures FCM (Android) and APNs (iOS) wake devices immediately
+    $defaultOptions = [
+        'TTL' => 86400,
+        'urgency' => 'high',
+    ];
+
+    $webPush = new \Minishlink\WebPush\WebPush($auth, $defaultOptions);
+    $payloadData = array_merge([
         'title' => $title,
         'body' => $body,
         'url' => $url,
         'icon' => '/assets/img/pwa-192.png',
         'badge' => '/assets/img/logo-white.png',
-    ], JSON_UNESCAPED_UNICODE);
+    ], $extra);
+    $payload = json_encode($payloadData, JSON_UNESCAPED_UNICODE);
 
+    $queued = 0;
     foreach ($subRows as $row) {
         if (empty($row['endpoint']) || empty($row['p256dh']) || empty($row['auth'])) {
             continue;
         }
-        $subscription = \Minishlink\WebPush\Subscription::create([
-            'endpoint' => (string)$row['endpoint'],
-            'publicKey' => (string)$row['p256dh'],
-            'authToken' => (string)$row['auth'],
-        ]);
-        $webPush->queueNotification($subscription, $payload);
+        try {
+            $subscription = \Minishlink\WebPush\Subscription::create([
+                'endpoint' => (string)$row['endpoint'],
+                'publicKey' => (string)$row['p256dh'],
+                'authToken' => (string)$row['auth'],
+            ]);
+            $webPush->queueNotification($subscription, $payload);
+            $queued++;
+        } catch (Throwable $e) {
+            // Skip malformed subscription without blocking remaining recipients
+        }
+    }
+
+    if ($queued === 0) {
+        return ['sent' => 0, 'failed' => 0];
     }
 
     $sent = 0;

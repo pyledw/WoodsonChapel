@@ -12,8 +12,8 @@ woodson_render_header(
     'visitors',
     w_t('Visitor Connection Card & Greeter Portal', 'Tarjeta de Conexión y Portal de Bienvenida'),
     w_t(
-        'Welcome to Woodson Chapel Church of Christ! Fill out our digital Visitor Connection Card so we can get to know you, pray for you, and help you connect.',
-        '¡Bienvenidos a la Iglesia de Cristo Woodson Chapel! Complete nuestra Tarjeta de Conexión para Visitantes para poder conocerle, orar por usted y servirle.'
+        'Welcome to Woodson Chapel Church of Christ! Fill out our quick digital Visitor Connection Card so we can welcome you, pray for you, and help you connect.',
+        '¡Bienvenidos a la Iglesia de Cristo Woodson Chapel! Complete nuestra breve Tarjeta de Conexión para Visitantes para poder saludarle, orar por usted y servirle.'
     ),
     '',
     $extraHead
@@ -62,8 +62,8 @@ woodson_render_header(
             <strong><?= w_t('Account Signed In — Greeter Role Pending', 'Sesión Iniciada — Rol de Recepción Pendiente') ?></strong>
             <p style="margin:0.2rem 0 0; font-size:0.93rem;">
                 <?= w_t(
-                    'Your login is active, but an administrator needs to enable "Greeter" access on your account before you can view the internal visitor directory and Greeters Chat.',
-                    'Su cuenta está activa, pero un administrador debe habilitar el permiso de "Greeter" para acceder al directorio interno y al chat del equipo.'
+                    'Your login is active, but an administrator needs to enable "Greeter" access on your account before you can view the internal visitor directory and Greeters Messaging.',
+                    'Su cuenta está activa, pero un administrador debe habilitar el permiso de "Greeter" para acceder al directorio interno y a la mensajería del equipo.'
                 ) ?>
             </p>
         </div>
@@ -71,7 +71,7 @@ woodson_render_header(
 </div>
 
 <!-- =======================================================================
-     PART 1: PUBLIC VISITOR CONNECTION CARD
+     PART 1: PUBLIC VISITOR CONNECTION CARD (COMPACT + EXPANDABLE SECTIONS)
      ======================================================================= -->
 <div id="publicConnectionCardSection">
     <section class="page-masthead">
@@ -81,8 +81,8 @@ woodson_render_header(
                 <h1 class="page-title"><?= w_t('We’re honored to have you worship with us.', 'Es un honor que nos acompañe hoy.') ?></h1>
                 <p class="page-subtitle">
                     <?= w_t(
-                        'Share as much or as little as you’d like below. Our greeters, ministers, and shepherds would love to thank you for visiting, pray over any requests, and help your family feel right at home.',
-                        'Comparta los datos que desee a continuación. A nuestro equipo de bienvenida, ministros y ancianos les encantaría saludarle, orar por sus peticiones y ayudarle a sentirse en casa.'
+                        'Say hello in just a few seconds below—or open any optional section to share family details, ministry interests, or prayer requests.',
+                        'Salúdenos en pocos segundos a continuación, o abra cualquiera de las secciones opcionales para compartir detalles familiares, intereses o peticiones de oración.'
                     ) ?>
                 </p>
             </div>
@@ -101,13 +101,13 @@ woodson_render_header(
     <section class="section">
         <div class="container">
             <div class="v-card-layout">
-                <!-- Connection Card Form -->
+                <!-- Short, Fast Connection Card Form with Expandable Optional Drawers -->
                 <div class="visit-form-card v-connection-card" id="connectionCardFormWrap">
                     <div class="v-card-head">
-                        <span class="eyebrow" style="margin-bottom:0.2rem;"><?= w_t('Digital Guest Card', 'Tarjeta Digital de Invitado') ?></span>
-                        <h2 style="font-size:1.75rem; margin-bottom:0.35rem;"><?= w_t('Tell Us a Little About Yourself', 'Cuéntenos un Poco Sobre Usted') ?></h2>
-                        <p style="color:var(--ink-soft); font-size:0.95rem;">
-                            <?= w_t('Your information stays private with Woodson Chapel’s greeting and ministry team.', 'Su información es confidencial y solo la recibe el equipo ministerial y de bienvenida de Woodson Chapel.') ?>
+                        <span class="eyebrow" style="margin-bottom:0.2rem;"><?= w_t('Quick Guest Card', 'Tarjeta Rápida de Invitado') ?></span>
+                        <h2 style="font-size:1.72rem; margin-bottom:0.3rem;"><?= w_t('Visitor Connection Card', 'Tarjeta Digital de Invitado') ?></h2>
+                        <p style="color:var(--ink-soft); font-size:0.94rem;">
+                            <?= w_t('Only your first name is required. Tap any optional section below if you’d like to share more!', 'Solo su nombre es obligatorio. ¡Toque cualquier sección opcional si desea compartir más!') ?>
                         </p>
                     </div>
 
@@ -118,7 +118,7 @@ woodson_render_header(
                             <input type="text" id="vc_website_hp" name="website_url_hp" tabindex="-1" autocomplete="off">
                         </div>
 
-                        <div class="v-form-section-label"><?= w_t('1. Who Is Visiting Today?', '1. ¿Quién Nos Visita Hoy?') ?></div>
+                        <!-- Core Short Fields (Always Visible) -->
                         <div class="form-grid">
                             <div class="form-field">
                                 <label for="vc_first_name"><?= w_t('First Name *', 'Nombre *') ?></label>
@@ -129,137 +129,187 @@ woodson_render_header(
                                 <input type="text" id="vc_last_name" name="last_name" maxlength="60" placeholder="<?= w_t('e.g., Miller', 'ej., López') ?>" autocomplete="family-name">
                             </div>
                             <div class="form-field">
-                                <label for="vc_spouse"><?= w_t('Spouse / Partner Visiting With You', 'Esposo(a) que le Acompaña') ?></label>
-                                <input type="text" id="vc_spouse" name="spouse_partner_name" maxlength="80" placeholder="<?= w_t('e.g., Mark Miller', 'ej., Carlos López') ?>">
-                            </div>
-                            <div class="form-field">
-                                <label for="vc_age_stage"><?= w_t('Life Stage (Optional)', 'Etapa de Vida (Opcional)') ?></label>
-                                <select id="vc_age_stage" name="age_stage">
-                                    <option value=""><?= w_t('Select if you’d like...', 'Seleccione si desea...') ?></option>
-                                    <option value="college_young_adult"><?= w_t('College / Young Adult', 'Universitario / Joven Adulto') ?></option>
-                                    <option value="young_family"><?= w_t('Young Family', 'Familia Joven') ?></option>
-                                    <option value="adult"><?= w_t('Adult', 'Adulto') ?></option>
-                                    <option value="empty_nester_senior"><?= w_t('Empty Nester / Senior', 'Adulto Mayor') ?></option>
-                                    <option value="youth"><?= w_t('Youth / Student', 'Joven / Estudiante') ?></option>
-                                    <option value="mixed_family"><?= w_t('Multi-Generational Family', 'Familia Multigeneracional') ?></option>
-                                </select>
-                            </div>
-                            <div class="form-field form-field-full">
-                                <label for="vc_children"><?= w_t('Children or Family With You (Names & Ages/Grades)', 'Hijos o Familiares con Usted (Nombres y Edades)') ?></label>
-                                <input type="text" id="vc_children" name="children_names_ages" maxlength="250" placeholder="<?= w_t('e.g., Emma (age 4), Lucas (6th grade)', 'ej., Sofía (4 años), Mateo (6.º grado)') ?>">
-                            </div>
-                        </div>
-
-                        <div class="v-form-section-label"><?= w_t('2. How Can We Stay in Touch?', '2. ¿Cómo Podemos Comunicarnos?') ?></div>
-                        <div class="form-grid">
-                            <div class="form-field">
-                                <label for="vc_phone"><?= w_t('Mobile / Phone', 'Teléfono Celular') ?></label>
+                                <label for="vc_phone"><?= w_t('Mobile / Phone (Optional)', 'Teléfono Celular (Opcional)') ?></label>
                                 <input type="tel" id="vc_phone" name="phone" maxlength="40" placeholder="(615) 555-0123" autocomplete="tel">
                             </div>
                             <div class="form-field">
-                                <label for="vc_email"><?= w_t('Email Address', 'Correo Electrónico') ?></label>
+                                <label for="vc_email"><?= w_t('Email Address (Optional)', 'Correo Electrónico (Opcional)') ?></label>
                                 <input type="email" id="vc_email" name="email" maxlength="120" placeholder="you@example.com" autocomplete="email">
                             </div>
                             <div class="form-field">
-                                <label for="vc_pref_contact"><?= w_t('Preferred Way to Connect', 'Medio Preferido de Contacto') ?></label>
-                                <select id="vc_pref_contact" name="preferred_contact">
-                                    <option value="text"><?= w_t('Text Message', 'Mensaje de Texto') ?></option>
-                                    <option value="email"><?= w_t('Email', 'Correo Electrónico') ?></option>
-                                    <option value="call"><?= w_t('Phone Call', 'Llamada Telefónica') ?></option>
-                                    <option value="in_person"><?= w_t('Chat in Person at Church', 'Conversar en Persona') ?></option>
-                                    <option value="no_contact"><?= w_t('Just Saying Hello Today (No Follow-Up Yet)', 'Solo Saludando Hoy') ?></option>
-                                </select>
-                            </div>
-                            <div class="form-field">
-                                <label for="vc_city"><?= w_t('City / Neighborhood (Optional)', 'Ciudad o Vecindario (Opcional)') ?></label>
-                                <input type="text" id="vc_city" name="address_city" maxlength="60" placeholder="<?= w_t('e.g., South Nashville / Brentwood', 'ej., Sur de Nashville / Antioch') ?>" autocomplete="address-level2">
-                            </div>
-                        </div>
-
-                        <details class="v-optional-address">
-                            <summary><?= w_t('+ Add Mailing Street Address (Optional — great if you’d like a welcome note!)', '+ Agregar Dirección Postal (Opcional)') ?></summary>
-                            <div class="form-grid" style="margin-top:0.75rem;">
-                                <div class="form-field form-field-full">
-                                    <label for="vc_street"><?= w_t('Street Address', 'Dirección') ?></label>
-                                    <input type="text" id="vc_street" name="address_street" maxlength="120" placeholder="123 Main St, Apt 4" autocomplete="street-address">
-                                </div>
-                                <div class="form-field">
-                                    <label for="vc_state"><?= w_t('State', 'Estado') ?></label>
-                                    <input type="text" id="vc_state" name="address_state" maxlength="30" placeholder="TN" autocomplete="address-level1">
-                                </div>
-                                <div class="form-field">
-                                    <label for="vc_zip"><?= w_t('ZIP Code', 'Código Postal') ?></label>
-                                    <input type="text" id="vc_zip" name="address_zip" maxlength="20" placeholder="37211" autocomplete="postal-code">
-                                </div>
-                            </div>
-                        </details>
-
-                        <div class="v-form-section-label"><?= w_t('3. About Your Visit', '3. Sobre Su Visita') ?></div>
-                        <div class="form-grid">
-                            <div class="form-field">
-                                <label for="vc_guest_type"><?= w_t('Which Best Describes Your Visit?', '¿Cuál Describe Mejor Su Visita?') ?></label>
+                                <label for="vc_guest_type"><?= w_t('Visit Type', 'Tipo de Visita') ?></label>
                                 <select id="vc_guest_type" name="guest_type">
                                     <option value="first_time"><?= w_t('First-Time Guest', 'Visitante por Primera Vez') ?></option>
-                                    <option value="second_time"><?= w_t('Returning Guest (2nd or 3rd Visit)', 'Visitante Recurrente') ?></option>
+                                    <option value="second_time"><?= w_t('Returning Guest', 'Visitante Recurrente') ?></option>
                                     <option value="regular_guest"><?= w_t('Regular Visitor', 'Visitante Frecuente') ?></option>
-                                    <option value="placing_membership"><?= w_t('Looking for a Church Home / Membership', 'Buscando Congregación / Membresía') ?></option>
+                                    <option value="placing_membership"><?= w_t('Looking for a Church Home', 'Buscando Congregación') ?></option>
                                     <option value="out_of_town"><?= w_t('Visiting from Out of Town', 'Visitando desde Otra Ciudad') ?></option>
-                                    <option value="member_family"><?= w_t('Visiting Family / Friend of Member', 'Familiar o Invitado de un Miembro') ?></option>
+                                    <option value="member_family"><?= w_t('Family / Friend of Member', 'Familiar o Invitado de Miembro') ?></option>
                                 </select>
                             </div>
                             <div class="form-field">
-                                <label for="vc_service_slot"><?= w_t('Gathering Attended', 'Reunión a la que Asiste') ?></label>
+                                <label for="vc_service_slot"><?= w_t('Gathering Today', 'Reunión de Hoy') ?></label>
                                 <select id="vc_service_slot" name="service_slot">
-                                    <option value="sun_am"><?= w_t('Sunday Morning (9:00 AM Worship / 10:15 AM Class)', 'Domingo por la Mañana (9:00 AM / 10:15 AM)') ?></option>
-                                    <option value="sun_pm"><?= w_t('Sunday Evening (5:00 PM)', 'Domingo por la Tarde (5:00 PM)') ?></option>
-                                    <option value="wed_pm"><?= w_t('Wednesday Bible Study (7:00 PM)', 'Estudio de Miércoles (7:00 PM)') ?></option>
+                                    <option value="sun_am"><?= w_t('Sunday Morning (9:00 / 10:15 AM)', 'Domingo Mañana (9:00 / 10:15 AM)') ?></option>
+                                    <option value="sun_pm"><?= w_t('Sunday Evening (5:00 PM)', 'Domingo Tarde (5:00 PM)') ?></option>
+                                    <option value="wed_pm"><?= w_t('Wednesday Study (7:00 PM)', 'Miércoles Estudio (7:00 PM)') ?></option>
                                     <option value="event"><?= w_t('Special Event / Fellowship', 'Evento Especial / Comunión') ?></option>
                                 </select>
                             </div>
-                            <div class="form-field">
-                                <label for="vc_invited_by"><?= w_t('Who Invited You / How Did You Find Us?', '¿Quién le Invitó o Cómo Nos Conoció?') ?></label>
-                                <input type="text" id="vc_invited_by" name="invited_by" maxlength="120" placeholder="<?= w_t('e.g., Friend, neighbor, driving by Edmondson Pike, Google', 'ej., Un amigo, vecino, Internet...') ?>">
-                            </div>
-                            <div class="form-field">
-                                <label for="vc_church_bg"><?= w_t('Home Congregation / Background (Optional)', 'Congregación de Origen (Opcional)') ?></label>
-                                <input type="text" id="vc_church_bg" name="church_background" maxlength="160" placeholder="<?= w_t('If visiting or moving to Nashville...', 'Si nos visita o recién se mudó a Nashville...') ?>">
-                            </div>
                         </div>
 
-                        <div class="v-form-section-label"><?= w_t('4. I’d Love to Learn More About...', '4. Me Gustaría Saber Más Sobre...') ?></div>
-                        <div class="v-interest-grid" id="vcInterestsGrid">
-                            <label class="v-check-pill"><input type="checkbox" name="interests" value="adult_classes"><span><?= w_t('Adult Bible Classes', 'Clases Bíblicas Adultos') ?></span></label>
-                            <label class="v-check-pill"><input type="checkbox" name="interests" value="childrens_ministry"><span><?= w_t('Children’s Ministry', 'Ministerio Infantil') ?></span></label>
-                            <label class="v-check-pill"><input type="checkbox" name="interests" value="youth_ministry"><span><?= w_t('Youth & Club 56', 'Jóvenes y Club 56') ?></span></label>
-                            <label class="v-check-pill"><input type="checkbox" name="interests" value="cayac_young_adults"><span><?= w_t('College & Young Adults', 'Universitarios y Jóvenes') ?></span></label>
-                            <label class="v-check-pill"><input type="checkbox" name="interests" value="personal_bible_study"><span><?= w_t('Personal Bible Study', 'Estudio Bíblico Personal') ?></span></label>
-                            <label class="v-check-pill"><input type="checkbox" name="interests" value="meet_minister_shepherd"><span><?= w_t('Coffee with a Minister / Shepherd', 'Conversar con un Ministro / Anciano') ?></span></label>
-                            <label class="v-check-pill"><input type="checkbox" name="interests" value="small_groups_fellowship"><span><?= w_t('Fellowship & Small Groups', 'Comunión y Grupos') ?></span></label>
-                            <label class="v-check-pill"><input type="checkbox" name="interests" value="community_care_counseling"><span><?= w_t('Counseling & Support Groups', 'Consejería y Apoyo') ?></span></label>
-                            <label class="v-check-pill"><input type="checkbox" name="interests" value="spanish_international"><span><?= w_t('International / Spanish Class', 'Clase Internacional / Español') ?></span></label>
-                            <label class="v-check-pill"><input type="checkbox" name="interests" value="baptism_faith_questions"><span><?= w_t('Baptism / Following Jesus', 'Bautismo / Seguir a Jesús') ?></span></label>
-                        </div>
+                        <!-- Optional Expandable Sections -->
+                        <div class="v-expand-group" aria-label="<?= w_t('Optional details', 'Detalles opcionales') ?>">
+                            <div class="v-expand-group-label"><?= w_t('Optional — Tap to Add More Details', 'Opcional — Toque para Agregar Más Detalles') ?></div>
 
-                        <div class="v-form-section-label"><?= w_t('5. Prayer Requests or Questions', '5. Peticiones de Oración o Preguntas') ?></div>
-                        <div class="form-grid">
-                            <div class="form-field form-field-full">
-                                <label for="vc_prayer"><?= w_t('How Can Our Shepherds & Church Family Pray for You?', '¿Cómo Podemos Orar por Usted y Su Familia?') ?></label>
-                                <textarea id="vc_prayer" name="prayer_requests" rows="2" maxlength="1000" placeholder="<?= w_t('Share any prayer needs (optional)...', 'Comparta cualquier petición de oración (opcional)...') ?>"></textarea>
-                            </div>
-                            <div class="form-field form-field-full">
-                                <label for="vc_questions"><?= w_t('Anything Else We Can Help With Today?', '¿Alguna Pregunta o Comentario Adicional?') ?></label>
-                                <textarea id="vc_questions" name="questions_notes" rows="2" maxlength="1000" placeholder="<?= w_t('Finding a classroom, nursery check-in, accessibility, or questions about Woodson Chapel...', 'Ubicación de salones, clases para niños, preguntas sobre la iglesia...') ?>"></textarea>
-                            </div>
+                            <!-- Expandable 1: Family & Household -->
+                            <details class="v-expand-section" data-expand-section>
+                                <summary class="v-expand-summary">
+                                    <div class="v-expand-title-wrap">
+                                        <span class="v-expand-title"><?= w_t('Family & Who’s Visiting With You', 'Familia y Quiénes le Acompañan') ?></span>
+                                        <span class="v-expand-hint"><?= w_t('Spouse, children’s names & ages/grades, life stage', 'Esposo(a), nombres y edades de sus hijos, etapa de vida') ?></span>
+                                    </div>
+                                    <span class="v-expand-count" data-expand-badge hidden></span>
+                                    <span class="v-expand-chevron" aria-hidden="true"></span>
+                                </summary>
+                                <div class="v-expand-body">
+                                    <div class="form-grid">
+                                        <div class="form-field">
+                                            <label for="vc_spouse"><?= w_t('Spouse / Partner Visiting With You', 'Esposo(a) que le Acompaña') ?></label>
+                                            <input type="text" id="vc_spouse" name="spouse_partner_name" maxlength="80" placeholder="<?= w_t('e.g., Mark Miller', 'ej., Carlos López') ?>">
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="vc_age_stage"><?= w_t('Life Stage', 'Etapa de Vida') ?></label>
+                                            <select id="vc_age_stage" name="age_stage">
+                                                <option value=""><?= w_t('Select if you’d like...', 'Seleccione si desea...') ?></option>
+                                                <option value="college_young_adult"><?= w_t('College / Young Adult', 'Universitario / Joven Adulto') ?></option>
+                                                <option value="young_family"><?= w_t('Young Family', 'Familia Joven') ?></option>
+                                                <option value="adult"><?= w_t('Adult', 'Adulto') ?></option>
+                                                <option value="empty_nester_senior"><?= w_t('Empty Nester / Senior', 'Adulto Mayor') ?></option>
+                                                <option value="youth"><?= w_t('Youth / Student', 'Joven / Estudiante') ?></option>
+                                                <option value="mixed_family"><?= w_t('Multi-Generational Family', 'Familia Multigeneracional') ?></option>
+                                            </select>
+                                        </div>
+                                        <div class="form-field form-field-full">
+                                            <label for="vc_children"><?= w_t('Children or Family With You (Names & Ages/Grades)', 'Hijos o Familiares con Usted (Nombres y Edades)') ?></label>
+                                            <input type="text" id="vc_children" name="children_names_ages" maxlength="250" placeholder="<?= w_t('e.g., Emma (age 4), Lucas (6th grade)', 'ej., Sofía (4 años), Mateo (6.º grado)') ?>">
+                                        </div>
+                                    </div>
+                                </div>
+                            </details>
+
+                            <!-- Expandable 2: Interests & Contact Preference -->
+                            <details class="v-expand-section" data-expand-section>
+                                <summary class="v-expand-summary">
+                                    <div class="v-expand-title-wrap">
+                                        <span class="v-expand-title"><?= w_t('Interests & How You’d Like to Connect', 'Intereses y Cómo Desea Conectarse') ?></span>
+                                        <span class="v-expand-hint"><?= w_t('Bible classes, kids/youth, personal study, preferred contact method', 'Clases bíblicas, niños/jóvenes, estudio personal, contacto preferido') ?></span>
+                                    </div>
+                                    <span class="v-expand-count" data-expand-badge hidden></span>
+                                    <span class="v-expand-chevron" aria-hidden="true"></span>
+                                </summary>
+                                <div class="v-expand-body">
+                                    <div class="form-field" style="margin-bottom:0.85rem;">
+                                        <label for="vc_pref_contact"><?= w_t('Preferred Way to Follow Up', 'Medio Preferido de Contacto') ?></label>
+                                        <select id="vc_pref_contact" name="preferred_contact">
+                                            <option value=""><?= w_t('Any / No Preference', 'Cualquiera / Sin Preferencia') ?></option>
+                                            <option value="text"><?= w_t('Text Message', 'Mensaje de Texto') ?></option>
+                                            <option value="email"><?= w_t('Email', 'Correo Electrónico') ?></option>
+                                            <option value="call"><?= w_t('Phone Call', 'Llamada Telefónica') ?></option>
+                                            <option value="in_person"><?= w_t('Chat in Person at Church', 'Conversar en Persona') ?></option>
+                                            <option value="no_contact"><?= w_t('Just Saying Hello Today (No Follow-Up Yet)', 'Solo Saludando Hoy') ?></option>
+                                        </select>
+                                    </div>
+                                    <label style="display:block; font-size:0.86rem; font-weight:600; margin-bottom:0.45rem;">
+                                        <?= w_t('I’d love to learn more about:', 'Me gustaría saber más sobre:') ?>
+                                    </label>
+                                    <div class="v-interest-grid" id="vcInterestsGrid">
+                                        <label class="v-check-pill"><input type="checkbox" name="interests" value="adult_classes"><span><?= w_t('Adult Bible Classes', 'Clases Bíblicas Adultos') ?></span></label>
+                                        <label class="v-check-pill"><input type="checkbox" name="interests" value="childrens_ministry"><span><?= w_t('Children’s Ministry', 'Ministerio Infantil') ?></span></label>
+                                        <label class="v-check-pill"><input type="checkbox" name="interests" value="youth_ministry"><span><?= w_t('Youth & Club 56', 'Jóvenes y Club 56') ?></span></label>
+                                        <label class="v-check-pill"><input type="checkbox" name="interests" value="cayac_young_adults"><span><?= w_t('College & Young Adults', 'Universitarios y Jóvenes') ?></span></label>
+                                        <label class="v-check-pill"><input type="checkbox" name="interests" value="personal_bible_study"><span><?= w_t('Personal Bible Study', 'Estudio Bíblico Personal') ?></span></label>
+                                        <label class="v-check-pill"><input type="checkbox" name="interests" value="meet_minister_shepherd"><span><?= w_t('Coffee with a Minister / Shepherd', 'Conversar con un Ministro / Anciano') ?></span></label>
+                                        <label class="v-check-pill"><input type="checkbox" name="interests" value="small_groups_fellowship"><span><?= w_t('Fellowship & Small Groups', 'Comunión y Grupos') ?></span></label>
+                                        <label class="v-check-pill"><input type="checkbox" name="interests" value="community_care_counseling"><span><?= w_t('Counseling & Support Groups', 'Consejería y Apoyo') ?></span></label>
+                                        <label class="v-check-pill"><input type="checkbox" name="interests" value="spanish_international"><span><?= w_t('International / Spanish Class', 'Clase Internacional / Español') ?></span></label>
+                                        <label class="v-check-pill"><input type="checkbox" name="interests" value="baptism_faith_questions"><span><?= w_t('Baptism / Following Jesus', 'Bautismo / Seguir a Jesús') ?></span></label>
+                                    </div>
+                                </div>
+                            </details>
+
+                            <!-- Expandable 3: Prayer Requests & Questions -->
+                            <details class="v-expand-section" data-expand-section>
+                                <summary class="v-expand-summary">
+                                    <div class="v-expand-title-wrap">
+                                        <span class="v-expand-title"><?= w_t('Prayer Requests or Questions', 'Peticiones de Oración o Preguntas') ?></span>
+                                        <span class="v-expand-hint"><?= w_t('Share prayer needs for our shepherds or ask us anything today', 'Comparta peticiones de oración o cualquier pregunta que tenga hoy') ?></span>
+                                    </div>
+                                    <span class="v-expand-count" data-expand-badge hidden></span>
+                                    <span class="v-expand-chevron" aria-hidden="true"></span>
+                                </summary>
+                                <div class="v-expand-body">
+                                    <div class="form-grid">
+                                        <div class="form-field form-field-full">
+                                            <label for="vc_prayer"><?= w_t('How Can Our Shepherds & Church Family Pray for You?', '¿Cómo Podemos Orar por Usted y Su Familia?') ?></label>
+                                            <textarea id="vc_prayer" name="prayer_requests" rows="2" maxlength="1000" placeholder="<?= w_t('Share any prayer needs...', 'Comparta cualquier petición de oración...') ?>"></textarea>
+                                        </div>
+                                        <div class="form-field form-field-full">
+                                            <label for="vc_questions"><?= w_t('Questions or Comments for Our Greeting Team', 'Preguntas o Comentarios para Nuestro Equipo') ?></label>
+                                            <textarea id="vc_questions" name="questions_notes" rows="2" maxlength="1000" placeholder="<?= w_t('Finding a classroom, nursery check-in, accessibility, or questions about Woodson Chapel...', 'Ubicación de salones, clases para niños, preguntas sobre la iglesia...') ?>"></textarea>
+                                        </div>
+                                    </div>
+                                </div>
+                            </details>
+
+                            <!-- Expandable 4: Address, Invited By & Church Background -->
+                            <details class="v-expand-section" data-expand-section>
+                                <summary class="v-expand-summary">
+                                    <div class="v-expand-title-wrap">
+                                        <span class="v-expand-title"><?= w_t('Address & How You Found Woodson Chapel', 'Dirección y Cómo Nos Conoció') ?></span>
+                                        <span class="v-expand-hint"><?= w_t('Who invited you, home congregation, or mailing address for a welcome note', 'Quién le invitó, congregación de origen o dirección postal') ?></span>
+                                    </div>
+                                    <span class="v-expand-count" data-expand-badge hidden></span>
+                                    <span class="v-expand-chevron" aria-hidden="true"></span>
+                                </summary>
+                                <div class="v-expand-body">
+                                    <div class="form-grid">
+                                        <div class="form-field">
+                                            <label for="vc_invited_by"><?= w_t('Who Invited You / How Did You Find Us?', '¿Quién le Invitó o Cómo Nos Conoció?') ?></label>
+                                            <input type="text" id="vc_invited_by" name="invited_by" maxlength="120" placeholder="<?= w_t('e.g., Friend, neighbor, Edmondson Pike, Google', 'ej., Un amigo, vecino, Internet...') ?>">
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="vc_church_bg"><?= w_t('Home Congregation / Background', 'Congregación de Origen') ?></label>
+                                            <input type="text" id="vc_church_bg" name="church_background" maxlength="160" placeholder="<?= w_t('If visiting or moving to Nashville...', 'Si nos visita o recién se mudó...') ?>">
+                                        </div>
+                                        <div class="form-field form-field-full">
+                                            <label for="vc_street"><?= w_t('Street Address', 'Dirección') ?></label>
+                                            <input type="text" id="vc_street" name="address_street" maxlength="120" placeholder="123 Main St, Apt 4" autocomplete="street-address">
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="vc_city"><?= w_t('City / Neighborhood', 'Ciudad o Vecindario') ?></label>
+                                            <input type="text" id="vc_city" name="address_city" maxlength="60" placeholder="<?= w_t('e.g., Nashville / Brentwood', 'ej., Nashville / Antioch') ?>" autocomplete="address-level2">
+                                        </div>
+                                        <div class="form-field">
+                                            <label for="vc_state"><?= w_t('State & ZIP', 'Estado y Código Postal') ?></label>
+                                            <div style="display:grid; grid-template-columns:1fr 1.25fr; gap:0.5rem;">
+                                                <input type="text" id="vc_state" name="address_state" maxlength="30" placeholder="TN" autocomplete="address-level1" aria-label="<?= w_t('State', 'Estado') ?>">
+                                                <input type="text" id="vc_zip" name="address_zip" maxlength="20" placeholder="37211" autocomplete="postal-code" aria-label="<?= w_t('ZIP Code', 'Código Postal') ?>">
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </details>
                         </div>
 
                         <p class="v-form-error" id="vcFormError" hidden></p>
 
-                        <div style="display:flex; flex-wrap:wrap; gap:0.85rem; align-items:center; margin-top:1.35rem;">
+                        <div style="display:flex; flex-wrap:wrap; gap:0.85rem; align-items:center; margin-top:1.25rem;">
                             <button type="submit" class="btn btn-primary" id="vcSubmitBtn">
                                 <?= w_t('Submit Connection Card', 'Enviar Tarjeta de Conexión') ?>
                             </button>
-                            <span style="font-size:0.88rem; color:var(--ink-faint);">
-                                <?= w_t('Takes less than a minute · Thank you for visiting!', 'Toma menos de un minuto · ¡Gracias por visitarnos!') ?>
+                            <span style="font-size:0.86rem; color:var(--ink-faint);">
+                                <?= w_t('Alerts our greeting team right away · Thank you for visiting!', 'Notifica a nuestro equipo de inmediato · ¡Gracias por visitarnos!') ?>
                             </span>
                         </div>
                     </form>
@@ -274,8 +324,8 @@ woodson_render_header(
                     </h2>
                     <p style="color:var(--ink-soft); font-size:1.02rem; max-width:52ch;">
                         <?= w_t(
-                            'We’ve shared your card with our greeting team so we can welcome you properly. Feel free to stop by the Welcome Center in the foyer if you need directions to a Bible class or nursery check-in!',
-                            'Hemos recibido su tarjeta en nuestro equipo de bienvenida. Si necesita orientación hacia algún salón o clase bíblica, pase con confianza por nuestro Centro de Bienvenida.'
+                            'We’ve notified our greeting team right away so we can welcome you properly. Feel free to stop by the Welcome Center in the foyer if you need directions to a Bible class or nursery check-in!',
+                            'Hemos notificado de inmediato a nuestro equipo de bienvenida. Si necesita orientación hacia algún salón o clase bíblica, pase con confianza por nuestro Centro de Bienvenida.'
                         ) ?>
                     </p>
                     <div style="display:flex; flex-wrap:wrap; gap:0.75rem; margin-top:1.4rem;">
@@ -319,6 +369,18 @@ woodson_render_header(
      ======================================================================= -->
 <section class="section v-greeter-section" id="greeterWorkspaceSection" hidden>
     <div class="container">
+        <!-- Prominent One-Tap Push Permission Banner for Greeters -->
+        <div class="v-push-banner" id="vGreeterPushBanner" hidden>
+            <div class="v-push-banner-copy">
+                <strong>&#128276; Turn On Instant Greeter Push Alerts</strong>
+                <span>Get notified on your phone right away the moment a guest submits a Connection Card or a greeter messages the team.</span>
+            </div>
+            <div class="v-push-banner-btns">
+                <button type="button" class="btn btn-primary btn-sm" id="vBannerPushEnableBtn">Enable Push Alerts</button>
+                <button type="button" class="btn btn-outline btn-sm" id="vBannerPushDismissBtn">Later</button>
+            </div>
+        </div>
+
         <!-- Workspace Header & Primary Tabs -->
         <div class="v-workspace-header">
             <div>
@@ -329,7 +391,7 @@ woodson_render_header(
                 <button type="button" class="btn btn-primary btn-sm" id="gOpenAddVisitorBtn">
                     + Record New Visitor
                 </button>
-                <button type="button" class="btn btn-outline btn-sm" id="gRefreshBtn" title="Refresh visitors &amp; chat">
+                <button type="button" class="btn btn-outline btn-sm" id="gRefreshBtn" title="Refresh visitors &amp; messages">
                     &#8635; Refresh
                 </button>
             </div>
@@ -346,7 +408,7 @@ woodson_render_header(
                 <span class="v-gtab-pill" id="gTotalCountBadge">0</span>
             </button>
             <button type="button" class="v-gtab" data-gtab="chat" role="tab" aria-selected="false">
-                <span>&#128172; Greeters Chat</span>
+                <span>&#128172; Messages &amp; Greeter Chat</span>
                 <span class="v-gtab-pill is-unread" id="gChatUnreadBadge" hidden>0</span>
             </button>
             <button type="button" class="v-gtab" data-gtab="admin" id="gAdminTabBtn" role="tab" aria-selected="false" hidden>
@@ -358,7 +420,6 @@ woodson_render_header(
              GREETER VIEW 1: VISITORS BY DATE + DATABASE QUICK CHECK-IN
              =============================================================== -->
         <div class="v-gpanel is-active" id="gPanelDate" data-gpanel="date">
-            <!-- Date Selector Strip -->
             <div class="v-date-bar">
                 <div class="v-date-controls">
                     <button type="button" class="v-icon-btn" id="gPrevDateBtn" title="Previous day" aria-label="Previous day">&larr;</button>
@@ -446,28 +507,64 @@ woodson_render_header(
         </div>
 
         <!-- ===============================================================
-             GREETER VIEW 3: UNIFIED GREETERS TEAM CHAT
+             GREETER VIEW 3: INTEGRATED MESSAGING APP (GREETERS CHAT + DMs)
              =============================================================== -->
         <div class="v-gpanel" id="gPanelChat" data-gpanel="chat" hidden>
-            <div class="v-chat-shell">
-                <div class="v-chat-header">
-                    <div>
-                        <h2 class="v-chat-title">Unified Greeters Chat</h2>
-                        <p class="v-chat-sub">Real-time team channel synced with Woodson Chapel Messaging &amp; Connection Card alerts.</p>
+            <div class="v-msg-app" id="vMsgApp" data-mobile-pane="thread">
+                <!-- Left Conversations Sidebar (Greeters Team Chat pinned #1 + Direct Messages) -->
+                <aside class="v-msg-sidebar" aria-label="Conversations">
+                    <div class="v-msg-sidebar-head">
+                        <div>
+                            <h2 class="v-msg-sidebar-title">Messages</h2>
+                            <span class="v-msg-sidebar-sub">Synced with Woodson Study App</span>
+                        </div>
+                        <button type="button" class="btn btn-outline btn-sm" id="vMsgNewBtn" title="Start a direct message">+ New</button>
                     </div>
-                    <div class="v-chat-roster" id="gChatRosterPills" title="Active Greeters &amp; Admins"></div>
+
+                    <!-- Quick New DM Picker (expandable when + New is clicked) -->
+                    <form class="v-msg-new-bar" id="vMsgNewForm" hidden>
+                        <input type="text" id="vMsgRecipientInput" list="vMsgUsersDatalist" autocomplete="off" placeholder="To: type a Greeter or member name...">
+                        <datalist id="vMsgUsersDatalist"></datalist>
+                        <div style="display:flex; gap:0.4rem; margin-top:0.4rem;">
+                            <button type="submit" class="btn btn-primary btn-sm" style="flex:1;">Open Chat</button>
+                            <button type="button" class="btn btn-outline btn-sm" id="vMsgNewCancelBtn">Cancel</button>
+                        </div>
+                    </form>
+
+                    <div class="v-msg-thread-list" id="vMsgThreadList"></div>
+                </aside>
+
+                <!-- Right Active Conversation Pane (Messaging-App Bubble Stream) -->
+                <div class="v-msg-chatpane">
+                    <div class="v-msg-chathead">
+                        <button type="button" class="v-msg-back-btn" id="vMsgMobileBackBtn" aria-label="All conversations">
+                            &larr; <span>Chats</span>
+                            <span class="v-msg-back-badge" id="vMsgMobileBackUnread" hidden>0</span>
+                        </button>
+                        <div class="v-msg-chathead-avatar" id="vMsgActiveAvatar">&#128075;</div>
+                        <div class="v-msg-chathead-info">
+                            <strong id="vMsgActiveTitle">Greeters Team Chat</strong>
+                            <span id="vMsgActiveSub">Unified Greeters channel &amp; instant Connection Card alerts</span>
+                        </div>
+                        <div class="v-chat-roster" id="gChatRosterPills" title="Active Greeters &amp; Admins"></div>
+                    </div>
+
+                    <div class="v-chat-messages" id="gChatMessagesList" aria-live="polite">
+                        <p class="v-empty-state">Loading messages...</p>
+                    </div>
+
+                    <div class="v-chat-typing" id="gChatTypingBar" hidden></div>
+
+                    <form class="v-chat-composer" id="gChatSendForm">
+                        <input type="text" id="gChatInput" maxlength="1000" required placeholder="Message Greeters Team Chat..." autocomplete="off">
+                        <button type="submit" class="v-chat-send-circle" id="gChatSendBtn" aria-label="Send message" title="Send">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <line x1="22" y1="2" x2="11" y2="13"></line>
+                                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                            </svg>
+                        </button>
+                    </form>
                 </div>
-
-                <div class="v-chat-messages" id="gChatMessagesList" aria-live="polite">
-                    <p class="v-empty-state">Loading Greeters Team Chat...</p>
-                </div>
-
-                <div class="v-chat-typing" id="gChatTypingBar" hidden></div>
-
-                <form class="v-chat-composer" id="gChatSendForm">
-                    <input type="text" id="gChatInput" maxlength="1000" required placeholder="Message all greeters (e.g., 'Couple with two kids at east doors looking for 3rd grade class')..." autocomplete="off">
-                    <button type="submit" class="btn btn-primary" id="gChatSendBtn">Send</button>
-                </form>
             </div>
         </div>
 
@@ -493,21 +590,19 @@ woodson_render_header(
 </section>
 
 <!-- =======================================================================
-     MODAL 1: ADD NEW VISITOR (QUICK OR DETAILED ENTRY BY GREETER)
+     MODAL 1: ADD NEW VISITOR (COMPACT CORE + EXPANDABLE OPTIONAL SECTIONS)
      ======================================================================= -->
 <div class="v-modal-backdrop" id="addVisitorModal" hidden role="dialog" aria-modal="true" aria-labelledby="addVisitorModalTitle">
     <div class="v-modal-card v-modal-md">
         <div class="v-modal-head">
             <div>
-                <span class="eyebrow" style="margin-bottom:0.15rem;">Greeter Entry</span>
-                <h2 id="addVisitorModalTitle" style="font-size:1.5rem; margin:0;">Record a New Visitor</h2>
+                <span class="eyebrow" style="margin-bottom:0.15rem;">Quick Greeter Entry</span>
+                <h2 id="addVisitorModalTitle" style="font-size:1.45rem; margin:0;">Record a New Visitor</h2>
             </div>
             <button type="button" class="v-modal-close" id="closeAddVisitorBtn" aria-label="Close">&times;</button>
         </div>
         <form id="greeterAddVisitorForm" class="v-modal-body">
-            <p style="font-size:0.9rem; color:var(--ink-soft); margin-bottom:1rem;">
-                Only a first name is required to start a record — you can add more profile details and threaded notes anytime.
-            </p>
+            <!-- Core Short Fields -->
             <div class="form-grid">
                 <div class="form-field">
                     <label for="ga_first_name">First Name *</label>
@@ -531,10 +626,6 @@ woodson_render_header(
                     </select>
                 </div>
                 <div class="form-field">
-                    <label for="ga_spouse">Spouse / Partner</label>
-                    <input type="text" id="ga_spouse" name="spouse_partner_name" maxlength="80" placeholder="e.g., Rachel Thompson">
-                </div>
-                <div class="form-field">
                     <label for="ga_guest_type">Guest Type</label>
                     <select id="ga_guest_type" name="guest_type">
                         <option value="first_time">First-Time Guest</option>
@@ -545,31 +636,69 @@ woodson_render_header(
                         <option value="member_family">Family of Member</option>
                     </select>
                 </div>
-                <div class="form-field form-field-full">
-                    <label for="ga_children">Children / Family Members &amp; Ages</label>
-                    <input type="text" id="ga_children" name="children_names_ages" maxlength="250" placeholder="e.g., Twin boys in 2nd grade">
-                </div>
                 <div class="form-field">
-                    <label for="ga_phone">Phone</label>
-                    <input type="tel" id="ga_phone" name="phone" maxlength="40" placeholder="(615) 555-0199">
-                </div>
-                <div class="form-field">
-                    <label for="ga_email">Email</label>
-                    <input type="email" id="ga_email" name="email" maxlength="120" placeholder="guest@example.com">
-                </div>
-                <div class="form-field">
-                    <label for="ga_invited_by">Invited By / Connection</label>
-                    <input type="text" id="ga_invited_by" name="invited_by" maxlength="120" placeholder="e.g., Neighbors of the Caylors">
-                </div>
-                <div class="form-field">
-                    <label for="ga_seating">Seating / Where You Met Them</label>
-                    <input type="text" id="ga_seating" name="seating_context" maxlength="200" placeholder="e.g., Main foyer, sat center-left row 6">
+                    <label for="ga_seating">Where You Met / Seating</label>
+                    <input type="text" id="ga_seating" name="seating_context" maxlength="200" placeholder="e.g., Main foyer, center-left">
                 </div>
                 <div class="form-field form-field-full">
-                    <label for="ga_initial_note">First Greeter Note (Optional — threaded with your name &amp; timestamp)</label>
-                    <textarea id="ga_initial_note" name="initial_note" rows="3" maxlength="2000" placeholder="Jot down your conversation, interests, class you walked them to, or follow-up needed..."></textarea>
+                    <label for="ga_initial_note">Quick Greeter Note (Optional — threaded with your name &amp; time)</label>
+                    <textarea id="ga_initial_note" name="initial_note" rows="2" maxlength="2000" placeholder="Conversation notes, class you walked them to, or follow-up needed..."></textarea>
                 </div>
             </div>
+
+            <!-- Expandable Optional Sections -->
+            <div class="v-expand-group" style="margin-top:0.9rem;">
+                <details class="v-expand-section" data-expand-section>
+                    <summary class="v-expand-summary">
+                        <div class="v-expand-title-wrap">
+                            <span class="v-expand-title">Family, Spouse &amp; Children</span>
+                            <span class="v-expand-hint">Optional spouse/partner name, kids &amp; grades</span>
+                        </div>
+                        <span class="v-expand-count" data-expand-badge hidden></span>
+                        <span class="v-expand-chevron" aria-hidden="true"></span>
+                    </summary>
+                    <div class="v-expand-body">
+                        <div class="form-grid">
+                            <div class="form-field">
+                                <label for="ga_spouse">Spouse / Partner</label>
+                                <input type="text" id="ga_spouse" name="spouse_partner_name" maxlength="80" placeholder="e.g., Rachel Thompson">
+                            </div>
+                            <div class="form-field">
+                                <label for="ga_children">Children / Family &amp; Ages</label>
+                                <input type="text" id="ga_children" name="children_names_ages" maxlength="250" placeholder="e.g., Twin boys in 2nd grade">
+                            </div>
+                        </div>
+                    </div>
+                </details>
+
+                <details class="v-expand-section" data-expand-section>
+                    <summary class="v-expand-summary">
+                        <div class="v-expand-title-wrap">
+                            <span class="v-expand-title">Contact Info &amp; Who Invited Them</span>
+                            <span class="v-expand-hint">Optional phone, email, or member connection</span>
+                        </div>
+                        <span class="v-expand-count" data-expand-badge hidden></span>
+                        <span class="v-expand-chevron" aria-hidden="true"></span>
+                    </summary>
+                    <div class="v-expand-body">
+                        <div class="form-grid">
+                            <div class="form-field">
+                                <label for="ga_phone">Phone</label>
+                                <input type="tel" id="ga_phone" name="phone" maxlength="40" placeholder="(615) 555-0199">
+                            </div>
+                            <div class="form-field">
+                                <label for="ga_email">Email</label>
+                                <input type="email" id="ga_email" name="email" maxlength="120" placeholder="guest@example.com">
+                            </div>
+                            <div class="form-field form-field-full">
+                                <label for="ga_invited_by">Invited By / Connection</label>
+                                <input type="text" id="ga_invited_by" name="invited_by" maxlength="120" placeholder="e.g., Neighbors of the Caylors">
+                            </div>
+                        </div>
+                    </div>
+                </details>
+            </div>
+
             <p class="v-form-error" id="gaFormError" hidden></p>
             <div class="v-modal-foot">
                 <button type="button" class="btn btn-outline" id="cancelAddVisitorBtn">Cancel</button>
@@ -584,7 +713,6 @@ woodson_render_header(
      ======================================================================= -->
 <div class="v-modal-backdrop" id="visitorProfileModal" hidden role="dialog" aria-modal="true" aria-labelledby="vpHeaderName">
     <div class="v-modal-card v-modal-xl">
-        <!-- Sticky Profile Header -->
         <div class="v-profile-header">
             <div class="v-profile-title-wrap">
                 <div class="v-profile-badges-row">
@@ -600,14 +728,13 @@ woodson_render_header(
                 <button type="button" class="btn btn-sm v-visited-today-btn" id="vpVisitedTodayBtn">
                     &#10003; Mark Visited Today
                 </button>
-                <button type="button" class="btn btn-outline btn-sm" id="vpShareToChatBtn" title="Mention this visitor in Greeters Chat">
+                <button type="button" class="btn btn-outline btn-sm" id="vpShareToChatBtn" title="Mention this visitor in Greeters Team Chat">
                     &#128172; Share to Chat
                 </button>
                 <button type="button" class="v-modal-close" id="vpCloseBtn" aria-label="Close visitor profile">&times;</button>
             </div>
         </div>
 
-        <!-- Scrollable Two-Column Profile Content -->
         <div class="v-profile-body">
             <!-- LEFT / PRIMARY COLUMN: THREADED NOTES & VISIT DATES -->
             <div class="v-profile-col-notes">
@@ -619,7 +746,6 @@ woodson_render_header(
                         </div>
                     </div>
 
-                    <!-- New Top-Level Note Composer -->
                     <form id="vpNewNoteForm" class="v-note-composer">
                         <textarea id="vpNewNoteBody" rows="3" maxlength="2000" required placeholder="Add a note about this visitor (conversation details, family context, class visited, follow-up)..."></textarea>
                         <div class="v-note-composer-bar">
@@ -637,7 +763,6 @@ woodson_render_header(
                         </div>
                     </form>
 
-                    <!-- Quick Review Filters (Who & When) -->
                     <div class="v-notes-filter-bar" id="vpNotesFilterBar">
                         <select id="vpFilterAuthor" class="v-compact-select" aria-label="Filter notes by author">
                             <option value="all">Who: All Greeters</option>
@@ -656,11 +781,9 @@ woodson_render_header(
                         </select>
                     </div>
 
-                    <!-- Threaded Notes Container -->
                     <div class="v-notes-tree" id="vpNotesTree"></div>
                 </div>
 
-                <!-- Visit Dates Log -->
                 <div class="v-panel-box" style="margin-top:1.15rem;">
                     <div class="v-panel-box-head">
                         <div>
@@ -693,7 +816,6 @@ woodson_render_header(
                         <button type="submit" class="btn btn-primary btn-sm" id="vpSaveProfileBtn">Save Details</button>
                     </div>
 
-                    <!-- Quick Contact Links (populated dynamically when phone/email exist) -->
                     <div class="v-quick-contact-strip" id="vpQuickContactStrip" hidden></div>
 
                     <div class="v-profile-fieldset">
@@ -812,7 +934,7 @@ woodson_render_header(
                                 <input type="text" id="vp_city" name="address_city" maxlength="60">
                             </div>
                             <div class="form-field">
-                                <label for="vp_state_zip">State &amp; ZIP</label>
+                                <label for="vp_state">State &amp; ZIP</label>
                                 <div style="display:grid; grid-template-columns:1fr 1.2fr; gap:0.5rem;">
                                     <input type="text" id="vp_state" name="address_state" maxlength="30" placeholder="TN" aria-label="State">
                                     <input type="text" id="vp_zip" name="address_zip" maxlength="20" placeholder="37211" aria-label="ZIP Code">

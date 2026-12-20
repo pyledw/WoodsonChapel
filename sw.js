@@ -5,7 +5,7 @@
  * with cache fallback (including ignoreSearch for ?v= cache-busted assets) when offline.
  * Never caches /study/api.php.
  */
-const CACHE_NAME = 'woodson-pwa-v2026-12-19-1';
+const CACHE_NAME = 'woodson-pwa-v2026-12-19-3';
 const PRECACHE_URLS = [
     '/',
     '/index.php',
@@ -20,6 +20,7 @@ const PRECACHE_URLS = [
     '/assets/css/woodson.css',
     '/assets/css/themes.css',
     '/assets/js/woodson.js',
+    '/assets/js/site-auth-chat.js',
     '/assets/js/visitors.js',
     '/assets/js/pwa-install.js',
     '/assets/img/pwa-192.png',
@@ -126,7 +127,10 @@ function classifyNotification(urlStr, explicitCategory, explicitPartnerId) {
 
     if (!category) {
         const chatMatch = u.match(/[?&]chat=(-?\d+)/);
-        if (u.indexOf('/visitors') !== -1) {
+        if (u.indexOf('visitor=') !== -1) {
+            category = 'visitor_card';
+            partnerId = -1;
+        } else if (u.indexOf('/visitors') !== -1) {
             category = 'greeters';
             partnerId = -1;
         } else if (chatMatch) {
@@ -143,7 +147,9 @@ function classifyNotification(urlStr, explicitCategory, explicitPartnerId) {
     }
 
     let tag = 'woodson-daily-study';
-    if (category === 'greeters') {
+    if (category === 'visitor_card') {
+        tag = 'woodson-vcard-' + Date.now();
+    } else if (category === 'greeters') {
         tag = 'woodson-greeters-chat';
     } else if (category === 'message' && partnerId !== null && !isNaN(partnerId)) {
         tag = 'woodson-chat-' + partnerId;
@@ -221,24 +227,37 @@ self.addEventListener('push', (event) => {
 
     event.waitUntil(
         clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-            const isGreeterTarget = targetUrl.includes('/visitors');
-            // Suppress push banner only if the user is already actively viewing the target app
-            const isActivelyViewing = windowClients.some((c) => {
-                const vis = (c.visibilityState === 'visible' || c.focused);
-                if (!vis) return false;
-                return isGreeterTarget ? c.url.includes('/visitors') : c.url.includes('/study');
+            // Immediately notify any open tabs so Greeter screens refresh in real time (0ms latency)
+            windowClients.forEach((c) => {
+                try {
+                    c.postMessage({ type: 'WOODSON_PUSH_EVENT', payload: data, category: meta.category });
+                } catch (e) {}
             });
-            if (isActivelyViewing) return;
+
+            const isUrgentVisitorCard = (meta.category === 'visitor_card' || data.urgent === true);
+            if (!isUrgentVisitorCard) {
+                const isGreeterTarget = targetUrl.includes('/visitors');
+                const isActivelyViewing = windowClients.some((c) => {
+                    const vis = (c.visibilityState === 'visible' || c.focused);
+                    if (!vis) return false;
+                    return isGreeterTarget ? (c.url.includes('/visitors') && c.url.includes('#chat')) : c.url.includes('/study');
+                });
+                if (isActivelyViewing) return;
+            }
+
             return self.registration.showNotification(data.title, {
                 body: data.body,
                 icon: data.icon || '/assets/img/pwa-192.png',
                 badge: data.badge || '/assets/img/logo-white.png',
                 tag: data.tag || meta.tag,
-                renotify: (meta.category === 'message' || meta.category === 'announcement' || meta.category === 'greeters'),
+                renotify: (isUrgentVisitorCard || meta.category === 'message' || meta.category === 'announcement' || meta.category === 'greeters'),
+                requireInteraction: isUrgentVisitorCard,
+                vibrate: isUrgentVisitorCard ? [200, 90, 200] : undefined,
                 data: {
                     url: targetUrl,
                     category: meta.category,
-                    partnerId: meta.partnerId
+                    partnerId: meta.partnerId,
+                    visitorId: data.visitorId || null
                 }
             });
         })

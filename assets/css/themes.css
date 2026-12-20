@@ -428,7 +428,10 @@ body[data-theme="hearth"] .site-header .btn-outline {
     color: #fff;
 }
 
-body[data-theme="hearth"] .site-header .menu-toggle {
+body[data-theme="hearth"] .site-header .menu-toggle,
+body[data-theme="hearth"] .site-header .w-hdr-signin-btn,
+body[data-theme="hearth"] .site-header .w-hdr-user-chip,
+body[data-theme="hearth"] .site-header .w-hdr-msg-btn {
     background: rgba(255, 255, 255, 0.1);
     border-color: rgba(255, 255, 255, 0.28);
     color: #fff;
@@ -566,7 +569,8 @@ body[data-theme="vespers"] .mobile-drawer {
    ========================================================================== */
 .theme-dock {
     position: fixed;
-    right: 20px;
+    left: 20px;
+    right: auto;
     bottom: 20px;
     z-index: 950;
     font-family: 'Source Sans 3', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -623,7 +627,8 @@ body[data-theme="vespers"] .mobile-drawer {
 
 .theme-popover {
     position: absolute;
-    right: 0;
+    left: 0;
+    right: auto;
     bottom: calc(100% + 12px);
     width: 318px;
     max-width: calc(100vw - 32px);

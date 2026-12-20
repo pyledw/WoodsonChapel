@@ -173,6 +173,57 @@ function woodson_render_header(string $activePage = 'home', string $pageTitle = 
                 <a class="btn btn-primary btn-sm btn-visit-top" href="<?= $bp ?>visit.php">
                     <?= w_t('Plan a Visit', 'Planee su Visita') ?>
                 </a>
+
+                <!-- Global Header Messages Button (visible whenever signed in) -->
+                <button type="button" class="w-hdr-msg-btn" id="wHeaderMsgBtn" hidden title="<?= w_t('Messages', 'Mensajes') ?>" aria-label="<?= w_t('Open messages', 'Abrir mensajes') ?>">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                    </svg>
+                    <span class="w-hdr-unread-dot" id="wHeaderMsgBadge" hidden>0</span>
+                </button>
+
+                <!-- Global Header Sign In / Account Chip -->
+                <div class="w-hdr-auth" id="wHeaderAuthWrap">
+                    <button type="button" class="w-hdr-signin-btn" id="wHeaderSignInBtn" title="<?= w_t('Sign In', 'Iniciar Sesión') ?>">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="12" cy="7" r="4"></circle>
+                        </svg>
+                        <span class="w-hdr-signin-lbl"><?= w_t('Sign In', 'Entrar') ?></span>
+                    </button>
+
+                    <button type="button" class="w-hdr-user-chip" id="wHeaderAccountBtn" hidden aria-expanded="false" aria-controls="wHeaderAccountMenu">
+                        <span class="w-hdr-avatar" id="wHeaderAvatar">?</span>
+                        <span class="w-hdr-uname" id="wHeaderUserName">Account</span>
+                    </button>
+
+                    <div class="w-account-popover" id="wHeaderAccountMenu" hidden>
+                        <div class="w-account-popover-head">
+                            <strong id="wMenuFullName">Member</strong>
+                            <span id="wMenuHandle">@username</span>
+                            <span class="w-account-role-pill" id="wMenuRoleBadge">Member</span>
+                        </div>
+                        <div class="w-account-popover-links">
+                            <button type="button" class="w-account-menu-item" id="wMenuOpenChatBtn">
+                                <span>&#128172; <?= w_t('Messages', 'Mensajes') ?></span>
+                                <span class="w-menu-unread-pill" id="wMenuMsgBadge" hidden>0</span>
+                            </button>
+                            <a class="w-account-menu-item" id="wMenuVisitorsLink" href="<?= $bp ?>visitors.php">
+                                <span id="wMenuVisitorsLabel">&#128075; <?= w_t('Visitor Card & Greeters', 'Visitantes y Recepción') ?></span>
+                            </a>
+                            <a class="w-account-menu-item" href="<?= $bp ?>study/">
+                                <span>&#128214; <?= w_t('Bible Basics Study Game', 'Juego de Estudio Bíblico') ?></span>
+                            </a>
+                            <button type="button" class="w-account-menu-item" id="wMenuPushBtn" hidden>
+                                <span>&#128276; <?= w_t('Enable Push Notifications', 'Activar Notificaciones') ?></span>
+                            </button>
+                            <button type="button" class="w-account-menu-item is-signout" id="wMenuSignOutBtn">
+                                <span><?= w_t('Sign Out', 'Cerrar Sesión') ?></span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
                 <button type="button" class="menu-toggle" id="woodsonMenuBtn" aria-expanded="false" aria-controls="woodsonMobileDrawer">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
                         <line x1="3" y1="6" x2="21" y2="6"></line>
@@ -195,6 +246,32 @@ function woodson_render_header(string $activePage = 'home', string $pageTitle = 
                 <?php endforeach; ?>
             </ul>
             <div class="mobile-drawer-meta">
+                <div class="w-mobile-auth-bar">
+                    <button type="button" class="btn btn-outline btn-sm" id="wMobileSignInBtn" style="width:100%;">
+                        <?= w_t('Sign In / Create Account', 'Iniciar Sesión / Crear Cuenta') ?>
+                    </button>
+                    <div class="w-mobile-signedin" id="wMobileSignedInRow" hidden>
+                        <div class="w-mobile-user-info">
+                            <span class="w-hdr-avatar" id="wMobileAvatar">?</span>
+                            <div>
+                                <strong id="wMobileUserName">Member</strong>
+                                <small id="wMobileUserRole">Signed in</small>
+                            </div>
+                        </div>
+                        <div style="display:flex; gap:0.45rem; flex-wrap:wrap; margin-top:0.55rem;">
+                            <button type="button" class="btn btn-primary btn-sm" id="wMobileOpenChatBtn">
+                                &#128172; <?= w_t('Messages', 'Mensajes') ?>
+                                <span class="w-menu-unread-pill" id="wMobileMsgBadge" hidden style="margin-left:0.25rem;">0</span>
+                            </button>
+                            <a class="btn btn-outline btn-sm" href="<?= $bp ?>visitors.php" id="wMobileGreeterLink" hidden>
+                                &#128075; <?= w_t('Greeter Portal', 'Portal Recepción') ?>
+                            </a>
+                            <button type="button" class="btn btn-outline btn-sm" id="wMobileSignOutBtn">
+                                <?= w_t('Sign Out', 'Salir') ?>
+                            </button>
+                        </div>
+                    </div>
+                </div>
                 <div>
                     <strong><?= w_t('Gathering Times:', 'Horarios de Reunión:') ?></strong><br>
                     <?= w_t('Sunday Worship 9:00 AM · Bible Class 10:15 AM · Evening 5:00 PM', 'Domingo: Adoración 9:00 AM · Clase Bíblica 10:15 AM · Tarde 5:00 PM') ?><br>
@@ -220,6 +297,7 @@ function woodson_render_header(string $activePage = 'home', string $pageTitle = 
 function woodson_render_footer(string $basePath = '', string $extraScriptsHtml = ''): void {
     global $WOODSON_SITE;
     $bp = $basePath;
+    $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
     ?>
     </main>
 
@@ -370,7 +448,132 @@ function woodson_render_footer(string $basePath = '', string $extraScriptsHtml =
         </div>
     </aside>
 
+    <!-- Global Sign In / Create Account Modal (Available on Every Page) -->
+    <div class="v-modal-backdrop" id="wGlobalAuthModal" hidden role="dialog" aria-modal="true" aria-labelledby="wGlobalAuthTitle">
+        <div class="v-modal-card v-modal-sm">
+            <div class="v-modal-head">
+                <div>
+                    <span class="eyebrow" style="margin-bottom:0.15rem;">Woodson Chapel Account</span>
+                    <h2 id="wGlobalAuthTitle" style="font-size:1.38rem; margin:0;"><?= w_t('Sign In', 'Iniciar Sesión') ?></h2>
+                </div>
+                <button type="button" class="v-modal-close" id="wGlobalAuthCloseBtn" aria-label="<?= w_t('Close', 'Cerrar') ?>">&times;</button>
+            </div>
+            <div class="v-modal-body">
+                <p style="font-size:0.89rem; color:var(--ink-soft); margin-bottom:0.85rem;">
+                    <?= w_t(
+                        'Sign in to message fellow members, receive church announcements, save Bible Basics progress, or access the Greeter Portal.',
+                        'Inicie sesión para enviar mensajes, recibir anuncios, guardar su progreso en el Juego Bíblico o acceder al Portal de Recepción.'
+                    ) ?>
+                </p>
+
+                <div class="v-auth-tabs" role="tablist">
+                    <button type="button" class="v-auth-tab is-active" id="wAuthTabLogin" data-wamode="login"><?= w_t('Sign In', 'Iniciar Sesión') ?></button>
+                    <button type="button" class="v-auth-tab" id="wAuthTabRegister" data-wamode="register"><?= w_t('Create Account', 'Crear Cuenta') ?></button>
+                </div>
+
+                <p class="v-form-error" id="wGlobalAuthError" hidden></p>
+
+                <?php if ($googleClientId !== ''): ?>
+                <div id="wGlobalGoogleWrap" data-client-id="<?= htmlspecialchars($googleClientId, ENT_QUOTES, 'UTF-8') ?>" style="display:flex; justify-content:center; margin:0.7rem 0;"></div>
+                <div style="text-align:center; font-size:0.79rem; color:var(--ink-faint); margin-bottom:0.7rem;">— <?= w_t('or use username & password', 'o use usuario y contraseña') ?> —</div>
+                <?php endif; ?>
+
+                <form id="wGlobalAuthForm" autocomplete="on">
+                    <div class="form-field" style="margin-bottom:0.75rem;">
+                        <label for="wGlobalUsername" id="wGlobalUsernameLbl"><?= w_t('Email or Username', 'Correo o Usuario') ?></label>
+                        <input type="text" id="wGlobalUsername" required minlength="3" maxlength="60" placeholder="e.g., sarahm or you@email.com" autocomplete="username">
+                    </div>
+                    <div class="form-field" id="wGlobalEmailWrap" hidden style="margin-bottom:0.75rem;">
+                        <label for="wGlobalEmail"><?= w_t('Email Address', 'Correo Electrónico') ?></label>
+                        <input type="email" id="wGlobalEmail" maxlength="80" placeholder="you@email.com" autocomplete="email">
+                    </div>
+                    <div class="form-field" id="wGlobalDisplayWrap" hidden style="margin-bottom:0.75rem;">
+                        <label for="wGlobalDisplayName"><?= w_t('Your Display Name', 'Su Nombre Completo') ?></label>
+                        <input type="text" id="wGlobalDisplayName" maxlength="40" placeholder="e.g., Sarah Miller" autocomplete="name">
+                    </div>
+                    <div class="form-field" style="margin-bottom:0.95rem;">
+                        <label for="wGlobalPassword"><?= w_t('Password', 'Contraseña') ?></label>
+                        <input type="password" id="wGlobalPassword" required minlength="8" maxlength="128" placeholder="<?= w_t('At least 8 characters', 'Mínimo 8 caracteres') ?>" autocomplete="current-password">
+                    </div>
+                    <button type="submit" class="btn btn-primary" id="wGlobalAuthSubmitBtn" style="width:100%;">
+                        <?= w_t('Sign In', 'Iniciar Sesión') ?>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Global Floating Messaging App Dock (Visible Anywhere on the Site When Signed In) -->
+    <aside class="w-chat-dock" id="woodsonGlobalChatDock" hidden aria-label="<?= w_t('Woodson Chapel Messaging', 'Mensajería Woodson Chapel') ?>">
+        <!-- Live New Message / Connection Card Arrival Preview Bubble -->
+        <div class="w-chat-toast-preview" id="wChatLivePreview" hidden>
+            <button type="button" class="w-chat-toast-body" id="wChatLivePreviewOpen">
+                <strong id="wChatPreviewTitle">New Message</strong>
+                <span id="wChatPreviewText">Tap to reply</span>
+            </button>
+            <button type="button" class="w-chat-toast-close" id="wChatLivePreviewClose" aria-label="<?= w_t('Dismiss preview', 'Cerrar aviso') ?>">&times;</button>
+        </div>
+
+        <!-- Expanded Messaging App Window -->
+        <div class="w-chat-window" id="wChatWindow" hidden data-wchat-pane="list">
+            <!-- Window Top Header -->
+            <div class="w-chat-win-head">
+                <button type="button" class="w-chat-win-back" id="wChatBackToListBtn" hidden aria-label="<?= w_t('All conversations', 'Todas las conversaciones') ?>">
+                    &larr;
+                    <span class="w-chat-back-unread" id="wChatOtherUnreadBadge" hidden>0</span>
+                </button>
+                <div class="w-chat-win-avatar" id="wChatHeadAvatar">&#128172;</div>
+                <div class="w-chat-win-title-wrap">
+                    <strong id="wChatHeadTitle"><?= w_t('Messages', 'Mensajes') ?></strong>
+                    <span id="wChatHeadSub"><?= w_t('Woodson Chapel Community', 'Comunidad Woodson Chapel') ?></span>
+                </div>
+                <div class="w-chat-win-actions">
+                    <button type="button" class="w-chat-win-iconbtn" id="wChatNewComposeToggle" title="<?= w_t('New conversation', 'Nueva conversación') ?>" aria-label="<?= w_t('New conversation', 'Nueva conversación') ?>">+</button>
+                    <button type="button" class="w-chat-win-iconbtn" id="wChatMinimizeBtn" title="<?= w_t('Minimize', 'Minimizar') ?>" aria-label="<?= w_t('Minimize messages', 'Minimizar mensajes') ?>">&times;</button>
+                </div>
+            </div>
+
+            <!-- Pane 1: Conversations List + New Chat Picker -->
+            <div class="w-chat-pane-list" id="wChatPaneList">
+                <form class="w-chat-new-form" id="wChatNewForm" hidden>
+                    <input type="text" id="wChatRecipientInput" list="wChatUsersDatalist" autocomplete="off" placeholder="<?= w_t('To: search a name or @username...', 'Para: busque un nombre o @usuario...') ?>">
+                    <datalist id="wChatUsersDatalist"></datalist>
+                    <div class="w-chat-new-btns">
+                        <button type="submit" class="btn btn-primary btn-sm" style="flex:1;"><?= w_t('Start Chat', 'Abrir Chat') ?></button>
+                        <button type="button" class="btn btn-outline btn-sm" id="wChatNewCancelBtn"><?= w_t('Cancel', 'Cancelar') ?></button>
+                    </div>
+                </form>
+                <div class="w-chat-threads" id="wChatThreadList"></div>
+            </div>
+
+            <!-- Pane 2: Active Chat Bubble Stream + Composer -->
+            <div class="w-chat-pane-thread" id="wChatPaneThread" hidden>
+                <div class="w-chat-bubbles" id="wChatBubbles" aria-live="polite"></div>
+                <div class="w-chat-typing" id="wChatTypingBar" hidden></div>
+                <form class="w-chat-composer" id="wChatReplyForm">
+                    <input type="text" id="wChatReplyInput" maxlength="1000" required autocomplete="off" placeholder="<?= w_t('Write a message...', 'Escriba un mensaje...') ?>">
+                    <button type="submit" class="v-chat-send-circle" id="wChatSendBtn" aria-label="<?= w_t('Send', 'Enviar') ?>">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <line x1="22" y1="2" x2="11" y2="13"></line>
+                            <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                        </svg>
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Floating Messages FAB Pill -->
+        <button type="button" class="w-chat-fab" id="wChatFabBtn" aria-expanded="false" aria-controls="wChatWindow">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <span class="w-chat-fab-label"><?= w_t('Messages', 'Mensajes') ?></span>
+            <span class="w-chat-fab-badge" id="wChatFabBadge" hidden>0</span>
+        </button>
+    </aside>
+
     <script src="<?= $bp ?>assets/js/woodson.js?v=<?= urlencode(WOODSON_VERSION) ?>"></script>
+    <script src="<?= $bp ?>assets/js/site-auth-chat.js?v=<?= urlencode(WOODSON_VERSION) ?>" data-base-path="<?= htmlspecialchars($bp, ENT_QUOTES, 'UTF-8') ?>"></script>
     <script src="<?= $bp ?>assets/js/pwa-install.js?v=<?= urlencode(WOODSON_VERSION) ?>" defer></script>
     <script>
         if ('serviceWorker' in navigator) {

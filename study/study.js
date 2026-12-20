@@ -1182,6 +1182,8 @@
         document.getElementById('headerXp').textContent = String(progress.xp);
         setAvatarEl(document.getElementById('headerAvatar'), authUser);
         document.getElementById('headerUsername').textContent = authUser ? firstName : 'Sign In';
+        var headerMailBtn = document.getElementById('headerMailBtn');
+        if (headerMailBtn) headerMailBtn.hidden = !authUser;
 
         // Play Banner
         document.getElementById('welcomeGreeting').textContent = authUser ? ('Hi, ' + firstName + '!') : 'Ready to play?';
@@ -3202,6 +3204,7 @@
     var mailboxInboxCache = [];
     var mailboxSentCache = [];
     var mailboxTypingIds = [];
+    var mailboxGreeterTypingNames = [];
     var activeChatPartnerId = null;
     var activeChatPartnerName = '';
     var lastChatRenderSig = '';
@@ -3243,6 +3246,7 @@
             t.messages.push({
                 id: m.id,
                 mine: false,
+                authorId: m.authorId !== undefined ? m.authorId : m.senderId,
                 authorName: m.authorName || '',
                 body: m.body,
                 subject: m.subject,
@@ -3389,9 +3393,17 @@
             threadView.hidden = false;
 
             var partnerEl = document.getElementById('chatThreadPartner');
+            var visitorPortalLink = document.getElementById('chatOpenVisitorsLink');
             var bubblesEl = document.getElementById('chatBubblesList');
             var replyForm = document.getElementById('chatReplyForm');
-            if (partnerEl) partnerEl.textContent = (thread ? thread.partnerName : activeChatPartnerName);
+            if (partnerEl) {
+                partnerEl.textContent = (activeChatPartnerId === -1)
+                    ? '👋 Greeters Team Chat'
+                    : (thread ? thread.partnerName : activeChatPartnerName);
+            }
+            if (visitorPortalLink) {
+                visitorPortalLink.hidden = (activeChatPartnerId !== -1);
+            }
             if (replyForm) replyForm.hidden = (activeChatPartnerId === 0);
 
             if (bubblesEl) {
@@ -3400,20 +3412,48 @@
                 if (sig !== lastChatRenderSig) {
                     lastChatRenderSig = sig;
                     bubblesEl.innerHTML = '';
+                    if (msgs.length === 0 && activeChatPartnerId === -1) {
+                        var emptyNote = document.createElement('p');
+                        emptyNote.className = 'leaderboard-empty';
+                        emptyNote.textContent = 'Greeters Team Chat — messages & Connection Card alerts appear here live.';
+                        bubblesEl.appendChild(emptyNote);
+                    }
                     msgs.forEach(function (m) {
+                        var isSystemCard = (activeChatPartnerId === -1 && !m.mine && (m.authorId === 0 || m.authorName === 'Connection Card'));
                         var b = document.createElement('div');
-                        b.className = 'chat-bubble ' + (m.mine ? 'is-mine' : 'is-theirs');
+                        b.className = 'chat-bubble ' + (isSystemCard ? 'is-system-card' : (m.mine ? 'is-mine' : 'is-theirs'));
                         var dt = m.createdAt ? new Date(m.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
                         var showSubj = m.subject && m.subject !== 'Message' && m.subject !== 'Chat' && m.subject !== 'Greeters Chat' && m.subject.indexOf('Re:') !== 0;
-                        var text = showSubj ? (m.subject + '\n' + m.body) : m.body;
-                        var metaLabel = dt;
-                        if (activeChatPartnerId === -1) {
-                            var who = m.mine ? 'You' : (m.authorName || 'Greeter');
-                            metaLabel = who + (dt ? (' · ' + dt) : '');
+                        var rawText = showSubj ? (m.subject + '\n' + m.body) : m.body;
+
+                        var visitorMatch = String(rawText || '').match(/\s*\[visitor:#(\d+)\]\s*$/);
+                        var linkedVisitorId = visitorMatch ? parseInt(visitorMatch[1], 10) : 0;
+                        var cleanText = visitorMatch ? rawText.replace(/\s*\[visitor:#\d+\]\s*$/, '') : rawText;
+
+                        if (activeChatPartnerId === -1 && !m.mine && !isSystemCard) {
+                            var senderEl = document.createElement('strong');
+                            senderEl.className = 'chat-bubble-sender';
+                            senderEl.textContent = m.authorName || 'Greeter';
+                            b.appendChild(senderEl);
                         }
-                        b.innerHTML = '<span></span><span class="chat-bubble-meta"></span>';
-                        b.querySelector('span:first-child').textContent = text;
-                        b.querySelector('.chat-bubble-meta').textContent = metaLabel;
+
+                        var bodySpan = document.createElement('span');
+                        bodySpan.textContent = cleanText;
+                        b.appendChild(bodySpan);
+
+                        if (linkedVisitorId > 0) {
+                            var vLink = document.createElement('a');
+                            vLink.className = 'chat-visitor-chip';
+                            vLink.href = '../visitors?visitor=' + linkedVisitorId;
+                            vLink.textContent = 'View Visitor Card & Notes →';
+                            b.appendChild(vLink);
+                        }
+
+                        var metaSpan = document.createElement('span');
+                        metaSpan.className = 'chat-bubble-meta';
+                        metaSpan.textContent = dt;
+                        b.appendChild(metaSpan);
+
                         bubblesEl.appendChild(b);
 
                         if (!m.mine && !m.isRead) {
@@ -3433,7 +3473,11 @@
             var typingEl = document.getElementById('chatTypingIndicator');
             if (typingEl) {
                 var isTyping = mailboxTypingIds.indexOf(activeChatPartnerId) !== -1;
-                typingEl.textContent = (thread ? thread.partnerName : activeChatPartnerName) + ' is typing...';
+                if (activeChatPartnerId === -1 && mailboxGreeterTypingNames.length > 0) {
+                    typingEl.textContent = mailboxGreeterTypingNames.join(', ') + (mailboxGreeterTypingNames.length === 1 ? ' is typing...' : ' are typing...');
+                } else {
+                    typingEl.textContent = (thread ? thread.partnerName : activeChatPartnerName) + ' is typing...';
+                }
                 typingEl.hidden = !isTyping;
             }
             return;
@@ -3458,14 +3502,17 @@
             var dtStr = last && last.createdAt ? new Date(last.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
             var preview = '';
             if (last) {
+                var cleanLastBody = String(last.body || '').replace(/\s*\[visitor:#\d+\]\s*$/, '');
                 var prefix = last.mine ? 'You: ' : ((t.partnerId === -1 && last.authorName) ? (last.authorName + ': ') : '');
-                preview = prefix + last.body;
+                preview = prefix + cleanLastBody;
             } else if (t.partnerId === -1) {
-                preview = 'Unified team chat for Woodson Chapel Greeters (synced with /visitors)';
+                preview = 'Unified team chat & live Connection Card alerts';
             }
+            var titlePrefix = t.partnerId === -1 ? '&#128075; ' : '';
+            var groupTag = t.partnerId === -1 ? ' <span class="pill-tag" style="background:var(--bg-app);color:var(--navy);">Team</span>' : '';
             card.innerHTML =
                 '<div class="mail-item-head">' +
-                    '<strong>' + escapeHtml(t.partnerName) + (t.unread > 0 ? ' <span class="pill-tag">' + t.unread + ' New</span>' : '') + '</strong>' +
+                    '<strong>' + titlePrefix + escapeHtml(t.partnerName) + groupTag + (t.unread > 0 ? ' <span class="pill-tag">' + t.unread + ' New</span>' : '') + '</strong>' +
                     '<small style="color:var(--ink-soft);">' + escapeHtml(dtStr) + '</small>' +
                 '</div>' +
                 '<p class="mail-item-body" style="margin:0.35rem 0 0;">' + escapeHtml(preview.length > 90 ? (preview.slice(0, 87) + '...') : preview) + '</p>';
@@ -3542,6 +3589,15 @@
         });
     }
 
+    // Real-time refresh when service worker receives a background Web Push
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.addEventListener('message', function (ev) {
+            if (ev && ev.data && ev.data.type === 'WOODSON_PUSH_EVENT' && authUser) {
+                loadMailbox();
+            }
+        });
+    }
+
     // Live polling every 2.5s when user is authenticated & page is visible
     setInterval(function () {
         if (!authUser || document.hidden) return;
@@ -3552,10 +3608,12 @@
         var listEl = document.getElementById('mailboxList');
         var dlEl = document.getElementById('mailRecipientDatalist');
         var badgeEl = document.getElementById('mailUnreadBadge');
+        var hdrBadgeEl = document.getElementById('headerMailBadge');
         if (!listEl) return;
         if (!authUser) {
             listEl.innerHTML = '<p class="leaderboard-empty">Sign in to read and send messages.</p>';
             if (badgeEl) badgeEl.hidden = true;
+            if (hdrBadgeEl) hdrBadgeEl.hidden = true;
             return;
         }
         fetch('api.php?action=messages_list', { credentials: 'same-origin' })
@@ -3566,6 +3624,10 @@
                     badgeEl.textContent = String(res.unread || 0);
                     badgeEl.hidden = !(res.unread > 0);
                 }
+                if (hdrBadgeEl) {
+                    hdrBadgeEl.textContent = String(res.unread || 0);
+                    hdrBadgeEl.hidden = !(res.unread > 0);
+                }
                 syncAppBadge(res.unread || 0);
                 if ((res.unread || 0) === 0) {
                     dismissAppNotifications({ categories: ['message', 'announcement'] });
@@ -3574,6 +3636,7 @@
                 mailboxInboxCache = res.messages || [];
                 mailboxSentCache = res.sentMessages || [];
                 mailboxTypingIds = Array.isArray(res.typingIds) ? res.typingIds : [];
+                mailboxGreeterTypingNames = Array.isArray(res.greeterTypingNames) ? res.greeterTypingNames : [];
                 if (pendingDeepLinkChatId !== 0) {
                     var targetU = mailboxUsersCache.filter(function (u) { return u.id === pendingDeepLinkChatId; })[0];
                     activeChatPartnerId = pendingDeepLinkChatId;
@@ -3640,6 +3703,13 @@
     }
     var refreshMailBtn = document.getElementById('refreshMailboxBtn');
     if (refreshMailBtn) refreshMailBtn.addEventListener('click', loadMailbox);
+
+    var headerMailChip = document.getElementById('headerMailBtn');
+    if (headerMailChip) {
+        headerMailChip.addEventListener('click', function () {
+            switchTab('mailbox');
+        });
+    }
 
     var checkInBtn = document.getElementById('churchCheckInBtn');
     if (checkInBtn) {

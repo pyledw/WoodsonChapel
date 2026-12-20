@@ -41,7 +41,9 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
         <!-- Compact App Header -->
         <header class="app-header">
             <div class="app-header-left">
-                <img class="study-header-logo" src="../assets/img/logo-color.png" alt="Woodson Chapel Church of Christ">
+                <a href="../index.php?pwa=website" title="Back to Woodson Chapel Website" style="display:inline-flex;align-items:center;">
+                    <img class="study-header-logo" src="../assets/img/logo-color.png" alt="Woodson Chapel Church of Christ">
+                </a>
                 <div class="app-brand">
                     <span class="app-brand-title">Bible Basics</span>
                     <span class="app-brand-sub" id="headerLevelLabel">Level 1 · Seeker</span>
@@ -56,6 +58,10 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
                     <span aria-hidden="true">&#10022;</span>
                     <span id="headerXp">0</span>
                 </span>
+                <button type="button" class="header-mail-chip" id="headerMailBtn" hidden title="Messages" aria-label="Open messages">
+                    <span aria-hidden="true">&#128172;</span>
+                    <span class="header-mail-badge" id="headerMailBadge" hidden>0</span>
+                </button>
                 <button type="button" class="user-chip" id="openLoginBtn" title="Account">
                     <span class="user-chip-avatar" id="headerAvatar">?</span>
                     <span class="user-chip-name" id="headerUsername">Sign In</span>
@@ -206,7 +212,8 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
                 <div class="chat-thread-card" id="chatThreadView" hidden style="margin-top:0.9rem;">
                     <div class="chat-thread-head">
                         <button type="button" class="admin-mini-btn" id="chatBackBtn">&larr; All Chats</button>
-                        <strong id="chatThreadPartner">Conversation</strong>
+                        <strong id="chatThreadPartner" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Conversation</strong>
+                        <a href="../visitors" class="admin-mini-btn" id="chatOpenVisitorsLink" hidden style="text-decoration:none;">Visitors &rarr;</a>
                     </div>
                     <div class="chat-bubbles" id="chatBubblesList"></div>
                     <div class="chat-typing-bar" id="chatTypingIndicator" hidden></div>

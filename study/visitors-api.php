@@ -125,15 +125,18 @@ function woodson_clean_enum($val, array $allowed, string $default): string {
 
 function woodson_get_greeter_push_subs(PDO $pdo, int $excludeUserId = 0): array {
     $stmt = $pdo->prepare('
-        SELECT ps.*
+        SELECT DISTINCT ps.*
         FROM push_subscriptions ps
         INNER JOIN users u ON u.id = ps.user_id
+        LEFT JOIN study_group_members sgm ON sgm.user_id = u.id
+        LEFT JOIN study_groups sg ON sg.id = sgm.group_id
         WHERE u.id != ?
           AND (
               u.is_greeter = 1
               OR u.is_admin = 1
               OR lower(u.username) IN ("pyledw", "pyledw@gmail.com")
               OR lower(u.email) = "pyledw@gmail.com"
+              OR lower(COALESCE(sg.name, "")) IN ("greeters", "greeter")
           )
     ');
     $stmt->execute([$excludeUserId]);
@@ -614,16 +617,48 @@ if ($action === 'visitor_card_submit') {
     if ($questionsNotes !== '') {
         $chatBody .= ' — "' . mb_substr($questionsNotes, 0, 140) . '"';
     }
+    $chatBody .= ' [visitor:#' . $visitorId . ']';
 
     $pdo->prepare('
         INSERT INTO messages (sender_id, sender_name, recipient_id, subject, body, is_read, created_at)
         VALUES (0, "Connection Card", ?, "Greeters Chat", ?, 0, ?)
-    ')->execute([WOODSON_GREETERS_CHAT_ID, mb_substr($chatBody, 0, 950), $now]);
+    ')->execute([WOODSON_GREETERS_CHAT_ID, mb_substr($chatBody, 0, 980), $now]);
 
+    // Immediately dispatch high-priority Web Push to every subscribed Greeter & Admin device
+    $pushedCount = 0;
     $subs = woodson_get_greeter_push_subs($pdo, 0);
     if ($subs) {
-        $pushBody = $fullName . ' (' . woodson_guest_type_label($fields['guest_type']) . ') submitted a Visitor Connection Card.';
-        woodson_send_push_batch($pdo, $dataDir, $subs, 'New Visitor Connection Card', $pushBody, '/visitors?visitor=' . $visitorId);
+        $pushSummaryBits = [woodson_guest_type_label($fields['guest_type']), woodson_service_slot_label($serviceSlot)];
+        if ($fields['spouse_partner_name'] !== '') {
+            $pushSummaryBits[] = 'with ' . $fields['spouse_partner_name'];
+        }
+        if ($fields['children_names_ages'] !== '') {
+            $pushSummaryBits[] = 'Kids: ' . $fields['children_names_ages'];
+        }
+        $pushBody = implode(' · ', $pushSummaryBits);
+        if ($questionsNotes !== '') {
+            $pushBody .= ' — "' . mb_substr($questionsNotes, 0, 90) . '"';
+        }
+        try {
+            $pushRes = woodson_send_push_batch(
+                $pdo,
+                $dataDir,
+                $subs,
+                '👋 New Visitor: ' . $fullName,
+                mb_substr($pushBody, 0, 220),
+                '/visitors?visitor=' . $visitorId,
+                [
+                    'category' => 'visitor_card',
+                    'visitorId' => $visitorId,
+                    'partnerId' => WOODSON_GREETERS_CHAT_ID,
+                    'tag' => 'woodson-vcard-' . $visitorId . '-' . time(),
+                    'urgent' => true,
+                ]
+            );
+            $pushedCount = (int)($pushRes['sent'] ?? 0);
+        } catch (Throwable $e) {
+            // Never fail guest card save if a push transport issue occurs
+        }
     }
 
     respond([
@@ -631,6 +666,7 @@ if ($action === 'visitor_card_submit') {
         'submitted' => true,
         'visitorId' => $visitorId,
         'name' => $fullName,
+        'pushedDevices' => $pushedCount,
     ], 201);
 }
 
@@ -1251,7 +1287,15 @@ if (in_array($action, $greeterActions, true)) {
         $subs = woodson_get_greeter_push_subs($pdo, $meId);
         if ($subs) {
             $preview = mb_strlen($body) > 100 ? (mb_substr($body, 0, 97) . '...') : $body;
-            woodson_send_push_batch($pdo, $dataDir, $subs, 'Greeters · ' . $meName, $preview, '/visitors#chat');
+            woodson_send_push_batch(
+                $pdo,
+                $dataDir,
+                $subs,
+                'Greeters · ' . $meName,
+                $preview,
+                '/visitors#chat',
+                ['category' => 'greeters', 'partnerId' => WOODSON_GREETERS_CHAT_ID]
+            );
         }
 
         respond(['ok' => true, 'messageId' => $msgId, 'pushedDevices' => count($subs)]);

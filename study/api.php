@@ -1169,10 +1169,17 @@ if ($action === 'messages_list') {
     $typingStmt->execute([$meId, time() - 5]);
     $typingIds = array_map(fn($r) => (int)$r['user_id'], $typingStmt->fetchAll());
 
+    $greeterTypingNames = [];
     if ($meIsGreeter) {
-        $gtStmt = $pdo->prepare('SELECT COUNT(*) AS c FROM chat_typing WHERE partner_id = ? AND user_id != ? AND updated_at >= ?');
+        $gtStmt = $pdo->prepare('
+            SELECT u.display_name
+            FROM chat_typing ct
+            INNER JOIN users u ON u.id = ct.user_id
+            WHERE ct.partner_id = ? AND ct.user_id != ? AND ct.updated_at >= ?
+        ');
         $gtStmt->execute([WOODSON_GREETERS_CHAT_ID, $meId, time() - 5]);
-        if ((int)($gtStmt->fetch()['c'] ?? 0) > 0) {
+        $greeterTypingNames = array_map(fn($r) => (string)$r['display_name'], $gtStmt->fetchAll());
+        if (count($greeterTypingNames) > 0) {
             $typingIds[] = WOODSON_GREETERS_CHAT_ID;
         }
     }
@@ -1181,11 +1188,25 @@ if ($action === 'messages_list') {
     if ($meIsGreeter) {
         $users[] = ['id' => WOODSON_GREETERS_CHAT_ID, 'username' => 'greeters', 'name' => 'Greeters Team Chat'];
     }
-    foreach ($pdo->query('SELECT id, username, display_name FROM users ORDER BY display_name ASC')->fetchAll() as $u) {
+    foreach ($pdo->query('SELECT id, username, display_name, is_admin, is_greeter, email FROM users ORDER BY display_name ASC')->fetchAll() as $u) {
         if ((int)$u['id'] === $meId) continue;
-        $users[] = ['id' => (int)$u['id'], 'username' => (string)$u['username'], 'name' => (string)$u['display_name']];
+        $users[] = [
+            'id' => (int)$u['id'],
+            'username' => (string)$u['username'],
+            'name' => (string)$u['display_name'],
+            'isGreeter' => is_greeter_row($u),
+        ];
     }
-    respond(['ok' => true, 'unread' => $unread, 'isGreeter' => $meIsGreeter, 'messages' => $msgs, 'sentMessages' => $sentMsgs, 'typingIds' => $typingIds, 'users' => $users]);
+    respond([
+        'ok' => true,
+        'unread' => $unread,
+        'isGreeter' => $meIsGreeter,
+        'messages' => $msgs,
+        'sentMessages' => $sentMsgs,
+        'typingIds' => $typingIds,
+        'greeterTypingNames' => $greeterTypingNames,
+        'users' => $users,
+    ]);
 }
 
 if ($action === 'message_send') {
@@ -1229,7 +1250,15 @@ if ($action === 'message_send') {
         $subs = woodson_get_greeter_push_subs($pdo, $meId);
         if ($subs) {
             $preview = strlen($body) > 100 ? (substr($body, 0, 97) . '...') : $body;
-            woodson_send_push_batch($pdo, $dataDir, $subs, 'Greeters · ' . $senderName, $preview, '/visitors#chat');
+            woodson_send_push_batch(
+                $pdo,
+                $dataDir,
+                $subs,
+                'Greeters · ' . $senderName,
+                $preview,
+                '/study/?tab=mailbox&chat=-1',
+                ['category' => 'greeters', 'partnerId' => WOODSON_GREETERS_CHAT_ID]
+            );
         }
         respond(['ok' => true, 'messageId' => $msgId, 'pushedDevices' => count($subs)]);
     }
