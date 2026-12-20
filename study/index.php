@@ -346,7 +346,7 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
                     <div>
                         <span class="banner-eyebrow">Church Administration</span>
                         <h2 class="section-hero-title">Admin Controls</h2>
-                        <p class="section-hero-sub">Manage groups, send or schedule push notifications, adjust scores, and merge or remove accounts.</p>
+                        <p class="section-hero-sub">Manage groups, assign <strong>Greeter</strong> &amp; Admin roles, send push notifications, and manage accounts. <a href="../visitors" style="font-weight:700;">Open /visitors Greeter Portal &rarr;</a></p>
                     </div>
                 </div>
                 <div id="adminPanelWrap" style="margin-top:0.9rem;">

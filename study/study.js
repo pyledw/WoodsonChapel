@@ -2999,10 +2999,14 @@
                     }).join('');
 
                     var isSelf = !!(authUser && authUser.id === u.id);
+                    var greeterBtnLabel = u.isExplicitGreeter
+                        ? '&#128075; Greeter'
+                        : (u.isAdmin ? '&#128075; Greeter (via Admin)' : '+ Make Greeter');
                     row.innerHTML =
                         '<div class="admin-row-head">' +
                             '<span><strong>' + escapeHtml(u.displayName) + '</strong> <small style="color:var(--ink-soft);">@' + escapeHtml(u.username) + (u.email ? (' · ' + escapeHtml(u.email)) : '') + '</small></span>' +
                             '<div style="display:flex; gap:0.35rem; align-items:center; flex-wrap:wrap;">' +
+                                '<button type="button" class="admin-mini-btn" data-toggle-greeter="1">' + greeterBtnLabel + '</button>' +
                                 '<button type="button" class="admin-mini-btn" data-toggle-admin="1">' + (u.isAdmin ? '&#9733; Admin' : '+ Make Admin') + '</button>' +
                                 (isSelf ? '' : '<button type="button" class="admin-mini-btn" data-merge="1">Merge Into Me</button>') +
                                 (isSelf ? '' : '<button type="button" class="admin-mini-btn is-danger" data-del="1">Delete</button>') +
@@ -3031,6 +3035,25 @@
                                     loadLeaderboard();
                                 } else {
                                     setAdminStatus((out && out.error) || 'Could not merge accounts.');
+                                }
+                            });
+                        });
+                    }
+
+                    var greeterToggleBtn = row.querySelector('[data-toggle-greeter]');
+                    if (greeterToggleBtn) {
+                        greeterToggleBtn.addEventListener('click', function () {
+                            fetch('api.php?action=admin_toggle_greeter', {
+                                method: 'POST',
+                                credentials: 'same-origin',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ user_id: u.id, is_greeter: !u.isExplicitGreeter })
+                            }).then(function (r) { return r.json(); }).then(function (out) {
+                                if (out && out.ok) {
+                                    setAdminStatus((out.is_explicit_greeter ? 'Granted' : 'Removed') + ' Greeter role for ' + u.displayName + '.');
+                                    loadAdminOverview();
+                                } else {
+                                    setAdminStatus((out && out.error) || 'Could not update Greeter status.');
                                 }
                             });
                         });
@@ -3211,16 +3234,36 @@
             return map[key];
         }
 
+        if (authUser && (authUser.isGreeter || authUser.isAdmin)) {
+            ensureThread(-1, 'Greeters Team Chat');
+        }
+
         mailboxInboxCache.forEach(function (m) {
             var t = ensureThread(m.senderId, m.senderName);
-            t.messages.push({ id: m.id, mine: false, body: m.body, subject: m.subject, isRead: m.isRead, createdAt: m.createdAt });
+            t.messages.push({
+                id: m.id,
+                mine: false,
+                authorName: m.authorName || '',
+                body: m.body,
+                subject: m.subject,
+                isRead: m.isRead,
+                createdAt: m.createdAt
+            });
             if (!m.isRead) t.unread += 1;
             if (m.id > t.lastId) t.lastId = m.id;
         });
 
         mailboxSentCache.forEach(function (m) {
             var t = ensureThread(m.recipientId, m.recipientName);
-            t.messages.push({ id: m.id, mine: true, body: m.body, subject: m.subject, isRead: true, createdAt: m.createdAt });
+            t.messages.push({
+                id: m.id,
+                mine: true,
+                authorName: (authUser && authUser.name) || 'You',
+                body: m.body,
+                subject: m.subject,
+                isRead: true,
+                createdAt: m.createdAt
+            });
             if (m.id > t.lastId) t.lastId = m.id;
         });
 
@@ -3228,7 +3271,11 @@
             map[k].messages.sort(function (a, b) { return a.id - b.id; });
             return map[k];
         });
-        list.sort(function (a, b) { return b.lastId - a.lastId; });
+        list.sort(function (a, b) {
+            if (a.partnerId === -1 && b.partnerId !== -1) return -1;
+            if (b.partnerId === -1 && a.partnerId !== -1) return 1;
+            return b.lastId - a.lastId;
+        });
         return list;
     }
 
@@ -3357,10 +3404,16 @@
                         var b = document.createElement('div');
                         b.className = 'chat-bubble ' + (m.mine ? 'is-mine' : 'is-theirs');
                         var dt = m.createdAt ? new Date(m.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-                        var text = (m.subject && m.subject !== 'Message' && m.subject !== 'Chat' && m.subject.indexOf('Re:') !== 0) ? (m.subject + '\n' + m.body) : m.body;
+                        var showSubj = m.subject && m.subject !== 'Message' && m.subject !== 'Chat' && m.subject !== 'Greeters Chat' && m.subject.indexOf('Re:') !== 0;
+                        var text = showSubj ? (m.subject + '\n' + m.body) : m.body;
+                        var metaLabel = dt;
+                        if (activeChatPartnerId === -1) {
+                            var who = m.mine ? 'You' : (m.authorName || 'Greeter');
+                            metaLabel = who + (dt ? (' · ' + dt) : '');
+                        }
                         b.innerHTML = '<span></span><span class="chat-bubble-meta"></span>';
                         b.querySelector('span:first-child').textContent = text;
-                        b.querySelector('.chat-bubble-meta').textContent = dt;
+                        b.querySelector('.chat-bubble-meta').textContent = metaLabel;
                         bubblesEl.appendChild(b);
 
                         if (!m.mine && !m.isRead) {
@@ -3403,7 +3456,13 @@
             var card = document.createElement('article');
             card.className = 'mail-item mail-thread-row' + (t.unread > 0 ? ' is-unread' : '');
             var dtStr = last && last.createdAt ? new Date(last.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-            var preview = last ? ((last.mine ? 'You: ' : '') + last.body) : '';
+            var preview = '';
+            if (last) {
+                var prefix = last.mine ? 'You: ' : ((t.partnerId === -1 && last.authorName) ? (last.authorName + ': ') : '');
+                preview = prefix + last.body;
+            } else if (t.partnerId === -1) {
+                preview = 'Unified team chat for Woodson Chapel Greeters (synced with /visitors)';
+            }
             card.innerHTML =
                 '<div class="mail-item-head">' +
                     '<strong>' + escapeHtml(t.partnerName) + (t.unread > 0 ? ' <span class="pill-tag">' + t.unread + ' New</span>' : '') + '</strong>' +
@@ -3470,7 +3529,7 @@
             setTimeout(syncChatViewportHeight, 120);
         });
         chatReplyInput.addEventListener('input', function () {
-            if (!activeChatPartnerId || activeChatPartnerId <= 0) return;
+            if (!activeChatPartnerId || activeChatPartnerId === 0) return;
             var now = Date.now();
             if (now - lastTypingPingAt < 2000) return;
             lastTypingPingAt = now;
@@ -3515,10 +3574,12 @@
                 mailboxInboxCache = res.messages || [];
                 mailboxSentCache = res.sentMessages || [];
                 mailboxTypingIds = Array.isArray(res.typingIds) ? res.typingIds : [];
-                if (pendingDeepLinkChatId > 0) {
+                if (pendingDeepLinkChatId !== 0) {
                     var targetU = mailboxUsersCache.filter(function (u) { return u.id === pendingDeepLinkChatId; })[0];
                     activeChatPartnerId = pendingDeepLinkChatId;
-                    activeChatPartnerName = targetU ? targetU.name : 'Conversation';
+                    activeChatPartnerName = pendingDeepLinkChatId === -1
+                        ? 'Greeters Team Chat'
+                        : (targetU ? targetU.name : 'Conversation');
                     pendingDeepLinkChatId = 0;
                 }
                 if (dlEl) {
@@ -3738,7 +3799,7 @@
         if (savedTab && ['learn', 'study', 'leaderboard', 'mailbox', 'profile', 'admin'].indexOf(savedTab) !== -1) {
             switchTab(savedTab);
             var chatParam = parseInt(qs.get('chat') || '0', 10);
-            if (savedTab === 'mailbox' && chatParam > 0) pendingDeepLinkChatId = chatParam;
+            if (savedTab === 'mailbox' && !isNaN(chatParam) && chatParam !== 0) pendingDeepLinkChatId = chatParam;
         }
     } catch (e) {}
 

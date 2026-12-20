@@ -30,7 +30,10 @@ woodson_render_header(
                 <strong><?= w_t('Bible Class:', 'Clase Bíblica:') ?></strong> 10:15 AM (<?= w_t('Wednesdays 7:00 PM', 'Miércoles 7:00 PM') ?>)<br>
                 <strong><?= w_t('Dress:', 'Vestimenta:') ?></strong> <?= w_t('Casual — everyone is welcome!', 'Casual — ¡todos son bienvenidos!') ?>
             </p>
-            <a class="btn btn-primary btn-sm" href="#plan-visit"><?= w_t('Let Us Know You’re Coming', 'Avísenos que Viene') ?></a>
+            <div style="display:flex; flex-wrap:wrap; gap:0.5rem; margin-top:0.2rem;">
+                <a class="btn btn-primary btn-sm" href="visitors.php"><?= w_t('Visitor Connection Card', 'Tarjeta de Conexión') ?></a>
+                <a class="btn btn-outline btn-sm" href="#plan-visit"><?= w_t('Say Hello Ahead of Time', 'Avísenos que Viene') ?></a>
+            </div>
         </div>
     </div>
 </section>
@@ -173,8 +176,8 @@ woodson_render_header(
             <div class="visit-form-card">
                 <div style="display:flex; justify-content:space-between; align-items:baseline; gap:1rem; flex-wrap:wrap; margin-bottom:0.5rem;">
                     <span class="eyebrow" style="margin-bottom:0;"><?= w_t('Let Us Know You’re Coming', 'Avísenos que Viene') ?></span>
-                    <a href="<?= htmlspecialchars($WOODSON_SITE['breeze_visitor_form']) ?>" target="_blank" rel="noopener" style="font-size:0.9rem; font-weight:600;">
-                        <?= w_t('Or fill out our Breeze Guest Form &rarr;', 'O llene nuestro formulario en línea &rarr;') ?>
+                    <a href="visitors.php" style="font-size:0.9rem; font-weight:600;">
+                        <?= w_t('Here today? Fill out our Digital Visitor Connection Card &rarr;', '¿Nos visita hoy? Llene nuestra Tarjeta de Conexión &rarr;') ?>
                     </a>
                 </div>
                 <h2 style="font-size:1.85rem; margin-bottom:0.5rem;"><?= w_t('Say Hello Before Sunday', 'Salúdenos Antes del Domingo') ?></h2>
@@ -211,8 +214,8 @@ woodson_render_header(
                     </div>
                     <div style="display:flex; flex-wrap:wrap; gap:0.75rem; align-items:center; margin-top:1.25rem;">
                         <button type="submit" class="btn btn-primary"><?= w_t('Send Note to Church Office', 'Enviar Mensaje a la Oficina') ?></button>
-                        <a class="btn btn-outline" href="<?= htmlspecialchars($WOODSON_SITE['breeze_visitor_form']) ?>" target="_blank" rel="noopener">
-                            <?= w_t('Online Family Connect Form', 'Formulario Familiar en Línea') ?>
+                        <a class="btn btn-outline" href="visitors.php">
+                            <?= w_t('Visitor Connection Card', 'Tarjeta de Conexión') ?>
                         </a>
                     </div>
                     <p id="visitFormStatus" hidden style="margin-top:0.9rem; font-size:0.92rem; color:var(--cedar); font-weight:600;">

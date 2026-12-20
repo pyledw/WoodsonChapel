@@ -80,6 +80,7 @@ function get_db(string $dbFile): PDO {
                 display_name TEXT NOT NULL,
                 password_hash TEXT NOT NULL,
                 is_admin INTEGER NOT NULL DEFAULT 0,
+                is_greeter INTEGER NOT NULL DEFAULT 0,
                 progress_json TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
@@ -91,6 +92,9 @@ function get_db(string $dbFile): PDO {
         }
         if (!in_array('is_admin', $cols, true)) {
             $pdo->exec('ALTER TABLE users ADD COLUMN is_admin INTEGER NOT NULL DEFAULT 0');
+        }
+        if (!in_array('is_greeter', $cols, true)) {
+            $pdo->exec('ALTER TABLE users ADD COLUMN is_greeter INTEGER NOT NULL DEFAULT 0');
         }
         $pdo->exec('
             CREATE TABLE IF NOT EXISTS study_groups (
@@ -173,6 +177,78 @@ function get_db(string $dbFile): PDO {
                 reset_at INTEGER NOT NULL
             )
         ');
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS greeter_chat_reads (
+                user_id INTEGER PRIMARY KEY,
+                last_read_id INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL
+            )
+        ');
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS visitors (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                first_name TEXT NOT NULL,
+                last_name TEXT NOT NULL DEFAULT "",
+                preferred_name TEXT NOT NULL DEFAULT "",
+                spouse_partner_name TEXT NOT NULL DEFAULT "",
+                children_names_ages TEXT NOT NULL DEFAULT "",
+                email TEXT NOT NULL DEFAULT "",
+                phone TEXT NOT NULL DEFAULT "",
+                preferred_contact TEXT NOT NULL DEFAULT "",
+                address_street TEXT NOT NULL DEFAULT "",
+                address_city TEXT NOT NULL DEFAULT "",
+                address_state TEXT NOT NULL DEFAULT "",
+                address_zip TEXT NOT NULL DEFAULT "",
+                age_stage TEXT NOT NULL DEFAULT "",
+                guest_type TEXT NOT NULL DEFAULT "first_time",
+                church_background TEXT NOT NULL DEFAULT "",
+                invited_by TEXT NOT NULL DEFAULT "",
+                interests_json TEXT NOT NULL DEFAULT "[]",
+                prayer_requests TEXT NOT NULL DEFAULT "",
+                follow_up_status TEXT NOT NULL DEFAULT "new",
+                assigned_to TEXT NOT NULL DEFAULT "",
+                physical_description_seating TEXT NOT NULL DEFAULT "",
+                dietary_accessibility TEXT NOT NULL DEFAULT "",
+                source TEXT NOT NULL DEFAULT "connection_card",
+                first_visit_date TEXT NOT NULL,
+                last_visit_date TEXT NOT NULL,
+                visit_count INTEGER NOT NULL DEFAULT 1,
+                created_by_user_id INTEGER NOT NULL DEFAULT 0,
+                created_by_name TEXT NOT NULL DEFAULT "",
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        ');
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS visitor_visits (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                visitor_id INTEGER NOT NULL,
+                visit_date TEXT NOT NULL,
+                service_slot TEXT NOT NULL DEFAULT "sun_am",
+                party_summary TEXT NOT NULL DEFAULT "",
+                recorded_by_user_id INTEGER NOT NULL DEFAULT 0,
+                recorded_by_name TEXT NOT NULL DEFAULT "",
+                created_at TEXT NOT NULL,
+                UNIQUE(visitor_id, visit_date)
+            )
+        ');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_visitor_visits_date ON visitor_visits(visit_date)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_visitor_visits_vid ON visitor_visits(visitor_id)');
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS visitor_notes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                visitor_id INTEGER NOT NULL,
+                parent_note_id INTEGER NOT NULL DEFAULT 0,
+                visit_date TEXT NOT NULL DEFAULT "",
+                category TEXT NOT NULL DEFAULT "general",
+                author_id INTEGER NOT NULL DEFAULT 0,
+                author_name TEXT NOT NULL DEFAULT "",
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        ');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_visitor_notes_vid ON visitor_notes(visitor_id)');
         return $pdo;
     } catch (Throwable $e) {
         respond(['ok' => false, 'error' => 'Database initialization failed.'], 500);
@@ -270,7 +346,7 @@ function merge_progress(array $existing, array $incoming): array {
 function current_user_row(PDO $pdo): ?array {
     $uid = (int)($_SESSION['study_user_id'] ?? 0);
     if ($uid <= 0) return null;
-    $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, progress_json FROM users WHERE id = ? LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, is_greeter, progress_json FROM users WHERE id = ? LIMIT 1');
     $stmt->execute([$uid]);
     $row = $stmt->fetch();
     return $row ?: null;
@@ -281,6 +357,11 @@ function is_admin_row(?array $row): bool {
     $u = strtolower((string)($row['username'] ?? ''));
     $e = strtolower((string)($row['email'] ?? ''));
     return $u === 'pyledw' || $u === 'pyledw@gmail.com' || $e === 'pyledw@gmail.com' || (int)($row['is_admin'] ?? 0) === 1;
+}
+
+function is_greeter_row(?array $row): bool {
+    if ($row === null) return false;
+    return is_admin_row($row) || (int)($row['is_greeter'] ?? 0) === 1;
 }
 
 function get_user_groups(PDO $pdo, int $userId): array {
@@ -308,6 +389,8 @@ function format_user_payload(array $row, ?PDO $pdo = null): array {
         'name' => (string)$row['display_name'],
         'picture' => '',
         'isAdmin' => is_admin_row($row),
+        'isGreeter' => is_greeter_row($row),
+        'isExplicitGreeter' => (int)($row['is_greeter'] ?? 0) === 1,
         'groups' => $groups,
     ];
 }
@@ -353,6 +436,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $input = $parsed;
     }
 }
+
+require_once __DIR__ . '/visitors-api.php';
 
 // --- POST ?action=register ---
 if ($action === 'register') {
@@ -429,7 +514,7 @@ if ($action === 'login') {
 
     $pdo = get_db($dbFile);
     enforce_rate_limit($pdo, 'login:' . client_ip(), 12, 300);
-    $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, password_hash, progress_json FROM users WHERE username = ? OR (email != "" AND lower(email) = lower(?)) LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, is_greeter, password_hash, progress_json FROM users WHERE username = ? OR (email != "" AND lower(email) = lower(?)) LIMIT 1');
     $stmt->execute([$identifier, $identifier]);
     $row = $stmt->fetch();
 
@@ -488,7 +573,7 @@ if ($action === 'google_login') {
     $chosenUsername = trim((string)($input['chosen_username'] ?? ''));
 
     $pdo = get_db($dbFile);
-    $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, progress_json FROM users WHERE (email != "" AND lower(email) = lower(?)) OR lower(username) = lower(?) OR lower(username) = lower(?) LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, is_greeter, progress_json FROM users WHERE (email != "" AND lower(email) = lower(?)) OR lower(username) = lower(?) OR lower(username) = lower(?) LIMIT 1');
     $stmt->execute([$email, $email, $baseUser]);
     $row = $stmt->fetch();
 
@@ -737,7 +822,7 @@ if (strpos($action, 'admin_') === 0) {
         }
 
         $users = [];
-        $uStmt = $pdo->query('SELECT id, username, email, display_name, is_admin, progress_json, created_at FROM users ORDER BY id ASC');
+        $uStmt = $pdo->query('SELECT id, username, email, display_name, is_admin, is_greeter, progress_json, created_at FROM users ORDER BY id ASC');
         foreach ($uStmt->fetchAll() as $u) {
             $p = decode_progress((string)$u['progress_json']);
             $uid = (int)$u['id'];
@@ -748,6 +833,8 @@ if (strpos($action, 'admin_') === 0) {
                 'displayName' => (string)$u['display_name'],
                 'xp' => (int)$p['xp'],
                 'isAdmin' => is_admin_row($u),
+                'isGreeter' => is_greeter_row($u),
+                'isExplicitGreeter' => (int)($u['is_greeter'] ?? 0) === 1,
                 'groups' => get_user_groups($pdo, $uid),
             ];
         }
@@ -784,6 +871,7 @@ if (strpos($action, 'admin_') === 0) {
         if (!$target) respond(['ok' => false, 'error' => 'User not found.'], 404);
         $pdo->prepare('DELETE FROM study_group_members WHERE user_id = ?')->execute([$uid]);
         $pdo->prepare('DELETE FROM push_subscriptions WHERE user_id = ?')->execute([$uid]);
+        $pdo->prepare('DELETE FROM greeter_chat_reads WHERE user_id = ?')->execute([$uid]);
         $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$uid]);
         respond(['ok' => true, 'deleted_user_id' => $uid]);
     }
@@ -834,13 +922,18 @@ if (strpos($action, 'admin_') === 0) {
             elseif (strpos((string)$src['username'], '@') !== false) $newEmail = strtolower((string)$src['username']);
         }
 
-        $pdo->prepare('UPDATE users SET email = ?, progress_json = ?, updated_at = ? WHERE id = ?')
-            ->execute([$newEmail, json_encode($merged, JSON_UNESCAPED_UNICODE), date('c'), $dstId]);
+        $mergedGreeter = max((int)($src['is_greeter'] ?? 0), (int)($dst['is_greeter'] ?? 0));
+        $pdo->prepare('UPDATE users SET email = ?, is_greeter = ?, progress_json = ?, updated_at = ? WHERE id = ?')
+            ->execute([$newEmail, $mergedGreeter, json_encode($merged, JSON_UNESCAPED_UNICODE), date('c'), $dstId]);
         $pdo->prepare('UPDATE OR IGNORE study_group_members SET user_id = ? WHERE user_id = ?')->execute([$dstId, $srcId]);
         $pdo->prepare('DELETE FROM study_group_members WHERE user_id = ?')->execute([$srcId]);
+        $pdo->prepare('DELETE FROM greeter_chat_reads WHERE user_id = ?')->execute([$srcId]);
         $pdo->prepare('UPDATE push_subscriptions SET user_id = ? WHERE user_id = ?')->execute([$dstId, $srcId]);
         $pdo->prepare('UPDATE messages SET recipient_id = ? WHERE recipient_id = ?')->execute([$dstId, $srcId]);
         $pdo->prepare('UPDATE messages SET sender_id = ? WHERE sender_id = ?')->execute([$dstId, $srcId]);
+        $pdo->prepare('UPDATE visitor_notes SET author_id = ? WHERE author_id = ?')->execute([$dstId, $srcId]);
+        $pdo->prepare('UPDATE visitor_visits SET recorded_by_user_id = ? WHERE recorded_by_user_id = ?')->execute([$dstId, $srcId]);
+        $pdo->prepare('UPDATE visitors SET created_by_user_id = ? WHERE created_by_user_id = ?')->execute([$dstId, $srcId]);
         $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$srcId]);
 
         respond(['ok' => true, 'merged_into' => $dstId, 'deleted_source' => $srcId]);
@@ -957,6 +1050,23 @@ if (strpos($action, 'admin_') === 0) {
         respond(['ok' => true, 'user_id' => $uid, 'is_admin' => (bool)$makeAdmin]);
     }
 
+    if ($action === 'admin_toggle_greeter') {
+        $uid = (int)($input['user_id'] ?? 0);
+        $makeGreeter = !empty($input['is_greeter']) ? 1 : 0;
+        $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin FROM users WHERE id = ? LIMIT 1');
+        $stmt->execute([$uid]);
+        $target = $stmt->fetch();
+        if (!$target) respond(['ok' => false, 'error' => 'User not found.'], 404);
+        $pdo->prepare('UPDATE users SET is_greeter = ?, updated_at = ? WHERE id = ?')->execute([$makeGreeter, date('c'), $uid]);
+        $target['is_greeter'] = $makeGreeter;
+        respond([
+            'ok' => true,
+            'user_id' => $uid,
+            'is_greeter' => is_greeter_row($target),
+            'is_explicit_greeter' => (bool)$makeGreeter,
+        ]);
+    }
+
     if ($action === 'admin_delete_scheduled') {
         $sid = (int)($input['id'] ?? 0);
         $pdo->prepare('DELETE FROM scheduled_pushes WHERE id = ?')->execute([$sid]);
@@ -974,6 +1084,7 @@ if ($action === 'messages_list') {
         respond(['ok' => false, 'error' => 'Sign in to view your mailbox.'], 401);
     }
     $meId = (int)$meRow['id'];
+    $meIsGreeter = is_greeter_row($meRow);
     $stmt = $pdo->prepare('
         SELECT id, sender_id, sender_name, subject, body, is_read, created_at
         FROM messages
@@ -997,21 +1108,57 @@ if ($action === 'messages_list') {
             'createdAt' => (string)$m['created_at'],
         ];
     }
+
+    // Unified Greeters Team Chat (recipient_id = -1) integrated into existing Mailbox for Greeters/Admins
+    if ($meIsGreeter) {
+        $grStmt = $pdo->prepare('SELECT last_read_id FROM greeter_chat_reads WHERE user_id = ? LIMIT 1');
+        $grStmt->execute([$meId]);
+        $lastGreeterReadId = (int)($grStmt->fetch()['last_read_id'] ?? 0);
+
+        $gmStmt = $pdo->prepare('
+            SELECT id, sender_id, sender_name, subject, body, created_at
+            FROM messages
+            WHERE recipient_id = ? AND sender_id != ?
+            ORDER BY id DESC
+            LIMIT 100
+        ');
+        $gmStmt->execute([WOODSON_GREETERS_CHAT_ID, $meId]);
+        foreach ($gmStmt->fetchAll() as $gm) {
+            $gmid = (int)$gm['id'];
+            $isRead = ($gmid <= $lastGreeterReadId);
+            if (!$isRead) $unread++;
+            $msgs[] = [
+                'id' => $gmid,
+                'senderId' => WOODSON_GREETERS_CHAT_ID,
+                'senderName' => 'Greeters Team Chat',
+                'authorId' => (int)$gm['sender_id'],
+                'authorName' => (string)$gm['sender_name'],
+                'subject' => 'Greeters Chat',
+                'body' => (string)$gm['body'],
+                'isRead' => $isRead,
+                'createdAt' => (string)$gm['created_at'],
+            ];
+        }
+    }
+
     $sentStmt = $pdo->prepare('
         SELECT m.id, m.recipient_id, u.display_name AS recipient_name, m.subject, m.body, m.created_at
         FROM messages m
         LEFT JOIN users u ON u.id = m.recipient_id
-        WHERE m.sender_id = ?
+        WHERE m.sender_id = ? AND (m.recipient_id > 0 OR (? = 1 AND m.recipient_id = ?))
         ORDER BY m.id DESC
         LIMIT 100
     ');
-    $sentStmt->execute([$meId]);
+    $sentStmt->execute([$meId, $meIsGreeter ? 1 : 0, WOODSON_GREETERS_CHAT_ID]);
     $sentMsgs = [];
     foreach ($sentStmt->fetchAll() as $sm) {
+        $rid = (int)$sm['recipient_id'];
         $sentMsgs[] = [
             'id' => (int)$sm['id'],
-            'recipientId' => (int)$sm['recipient_id'],
-            'recipientName' => (string)($sm['recipient_name'] ?: 'User'),
+            'recipientId' => $rid,
+            'recipientName' => $rid === WOODSON_GREETERS_CHAT_ID
+                ? 'Greeters Team Chat'
+                : (string)($sm['recipient_name'] ?: 'User'),
             'subject' => (string)$sm['subject'],
             'body' => (string)$sm['body'],
             'createdAt' => (string)$sm['created_at'],
@@ -1022,12 +1169,23 @@ if ($action === 'messages_list') {
     $typingStmt->execute([$meId, time() - 5]);
     $typingIds = array_map(fn($r) => (int)$r['user_id'], $typingStmt->fetchAll());
 
+    if ($meIsGreeter) {
+        $gtStmt = $pdo->prepare('SELECT COUNT(*) AS c FROM chat_typing WHERE partner_id = ? AND user_id != ? AND updated_at >= ?');
+        $gtStmt->execute([WOODSON_GREETERS_CHAT_ID, $meId, time() - 5]);
+        if ((int)($gtStmt->fetch()['c'] ?? 0) > 0) {
+            $typingIds[] = WOODSON_GREETERS_CHAT_ID;
+        }
+    }
+
     $users = [];
+    if ($meIsGreeter) {
+        $users[] = ['id' => WOODSON_GREETERS_CHAT_ID, 'username' => 'greeters', 'name' => 'Greeters Team Chat'];
+    }
     foreach ($pdo->query('SELECT id, username, display_name FROM users ORDER BY display_name ASC')->fetchAll() as $u) {
         if ((int)$u['id'] === $meId) continue;
         $users[] = ['id' => (int)$u['id'], 'username' => (string)$u['username'], 'name' => (string)$u['display_name']];
     }
-    respond(['ok' => true, 'unread' => $unread, 'messages' => $msgs, 'sentMessages' => $sentMsgs, 'typingIds' => $typingIds, 'users' => $users]);
+    respond(['ok' => true, 'unread' => $unread, 'isGreeter' => $meIsGreeter, 'messages' => $msgs, 'sentMessages' => $sentMsgs, 'typingIds' => $typingIds, 'users' => $users]);
 }
 
 if ($action === 'message_send') {
@@ -1043,9 +1201,39 @@ if ($action === 'message_send') {
     $recipientId = (int)($input['recipient_id'] ?? 0);
     $subject = trim((string)($input['subject'] ?? 'Message'));
     $body = trim((string)($input['body'] ?? ''));
-    if ($recipientId <= 0 || $body === '' || strlen($body) > 1000) {
+    if (($recipientId <= 0 && $recipientId !== WOODSON_GREETERS_CHAT_ID) || $body === '' || strlen($body) > 1000) {
         respond(['ok' => false, 'error' => 'Please select a recipient and enter a message.'], 400);
     }
+
+    if ($recipientId === WOODSON_GREETERS_CHAT_ID) {
+        if (!is_greeter_row($meRow)) {
+            respond(['ok' => false, 'error' => 'Greeter permissions are required to post in Greeters Team Chat.'], 403);
+        }
+        $meId = (int)$meRow['id'];
+        $senderName = (string)$meRow['display_name'];
+        $now = date('c');
+        $ins = $pdo->prepare('INSERT INTO messages (sender_id, sender_name, recipient_id, subject, body, is_read, created_at) VALUES (?, ?, ?, "Greeters Chat", ?, 0, ?)');
+        $ins->execute([$meId, $senderName, WOODSON_GREETERS_CHAT_ID, $body, $now]);
+        $msgId = (int)$pdo->lastInsertId();
+
+        $pdo->prepare('
+            INSERT INTO greeter_chat_reads (user_id, last_read_id, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                last_read_id = MAX(greeter_chat_reads.last_read_id, excluded.last_read_id),
+                updated_at = excluded.updated_at
+        ')->execute([$meId, $msgId, $now]);
+
+        $pdo->prepare('DELETE FROM chat_typing WHERE user_id = ? AND partner_id = ?')->execute([$meId, WOODSON_GREETERS_CHAT_ID]);
+
+        $subs = woodson_get_greeter_push_subs($pdo, $meId);
+        if ($subs) {
+            $preview = strlen($body) > 100 ? (substr($body, 0, 97) . '...') : $body;
+            woodson_send_push_batch($pdo, $dataDir, $subs, 'Greeters · ' . $senderName, $preview, '/visitors#chat');
+        }
+        respond(['ok' => true, 'messageId' => $msgId, 'pushedDevices' => count($subs)]);
+    }
+
     $rStmt = $pdo->prepare('SELECT id, display_name FROM users WHERE id = ? LIMIT 1');
     $rStmt->execute([$recipientId]);
     if (!$rStmt->fetch()) {
@@ -1164,7 +1352,7 @@ if ($action === 'chat_typing') {
     $meRow = current_user_row($pdo);
     if (!$meRow) respond(['ok' => false, 'error' => 'Unauthorized.'], 401);
     $pid = (int)($input['partner_id'] ?? 0);
-    if ($pid > 0) {
+    if ($pid > 0 || ($pid === WOODSON_GREETERS_CHAT_ID && is_greeter_row($meRow))) {
         $stmt = $pdo->prepare('
             INSERT INTO chat_typing (user_id, partner_id, updated_at) VALUES (?, ?, ?)
             ON CONFLICT(user_id, partner_id) DO UPDATE SET updated_at = excluded.updated_at
@@ -1182,7 +1370,23 @@ if ($action === 'message_mark_read') {
     $meRow = current_user_row($pdo);
     if (!$meRow) respond(['ok' => false, 'error' => 'Unauthorized.'], 401);
     $mid = (int)($input['message_id'] ?? 0);
-    $pdo->prepare('UPDATE messages SET is_read = 1 WHERE id = ? AND recipient_id = ?')->execute([$mid, (int)$meRow['id']]);
+    $meId = (int)$meRow['id'];
+    if ($mid > 0) {
+        $mCheck = $pdo->prepare('SELECT recipient_id FROM messages WHERE id = ? LIMIT 1');
+        $mCheck->execute([$mid]);
+        $mRow = $mCheck->fetch();
+        if ($mRow && (int)$mRow['recipient_id'] === WOODSON_GREETERS_CHAT_ID && is_greeter_row($meRow)) {
+            $pdo->prepare('
+                INSERT INTO greeter_chat_reads (user_id, last_read_id, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    last_read_id = MAX(greeter_chat_reads.last_read_id, excluded.last_read_id),
+                    updated_at = excluded.updated_at
+            ')->execute([$meId, $mid, date('c')]);
+        } else {
+            $pdo->prepare('UPDATE messages SET is_read = 1 WHERE id = ? AND recipient_id = ?')->execute([$mid, $meId]);
+        }
+    }
     respond(['ok' => true]);
 }
 

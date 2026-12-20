@@ -262,6 +262,7 @@ function woodson_render_footer(string $basePath = '', string $extraScriptsHtml =
                     <ul class="footer-links">
                         <li><a href="<?= $bp ?>visit.php"><?= w_t('Who We Are & Purpose', 'Quiénes Somos y Propósito') ?></a></li>
                         <li><a href="<?= $bp ?>visit.php#plan-visit"><?= w_t('Plan Your First Visit', 'Planee su Primera Visita') ?></a></li>
+                        <li><a href="<?= $bp ?>visitors.php"><?= w_t('Visitor Connection Card & Greeters', 'Tarjeta de Conexión para Visitantes') ?></a></li>
                         <li><a href="<?= $bp ?>classes.php"><?= w_t('Children, Youth & CAYAC', 'Niños, Jóvenes y Universitarios') ?></a></li>
                         <li><a href="<?= $bp ?>classes.php#adult-classes"><?= w_t('Adult Bible Classes', 'Clases Bíblicas para Adultos') ?></a></li>
                         <li><a href="<?= $bp ?>study/"><?= w_t('Bible Basics Study Game', 'Juego de Estudio Bíblico') ?></a></li>

@@ -5,11 +5,12 @@
  * with cache fallback (including ignoreSearch for ?v= cache-busted assets) when offline.
  * Never caches /study/api.php.
  */
-const CACHE_NAME = 'woodson-pwa-v2026-12-15-7';
+const CACHE_NAME = 'woodson-pwa-v2026-12-19-1';
 const PRECACHE_URLS = [
     '/',
     '/index.php',
     '/visit.php',
+    '/visitors.php',
     '/classes.php',
     '/ministries.php',
     '/community.php',
@@ -19,6 +20,7 @@ const PRECACHE_URLS = [
     '/assets/css/woodson.css',
     '/assets/css/themes.css',
     '/assets/js/woodson.js',
+    '/assets/js/visitors.js',
     '/assets/js/pwa-install.js',
     '/assets/img/pwa-192.png',
     '/assets/img/pwa-512.png',
@@ -123,8 +125,11 @@ function classifyNotification(urlStr, explicitCategory, explicitPartnerId) {
     let partnerId = (explicitPartnerId !== undefined && explicitPartnerId !== null) ? Number(explicitPartnerId) : null;
 
     if (!category) {
-        const chatMatch = u.match(/[?&]chat=(\d+)/);
-        if (chatMatch) {
+        const chatMatch = u.match(/[?&]chat=(-?\d+)/);
+        if (u.indexOf('/visitors') !== -1) {
+            category = 'greeters';
+            partnerId = -1;
+        } else if (chatMatch) {
             category = 'message';
             partnerId = Number(chatMatch[1]);
         } else if (u.indexOf('tab=mailbox') !== -1) {
@@ -138,7 +143,9 @@ function classifyNotification(urlStr, explicitCategory, explicitPartnerId) {
     }
 
     let tag = 'woodson-daily-study';
-    if (category === 'message' && partnerId !== null && !isNaN(partnerId)) {
+    if (category === 'greeters') {
+        tag = 'woodson-greeters-chat';
+    } else if (category === 'message' && partnerId !== null && !isNaN(partnerId)) {
         tag = 'woodson-chat-' + partnerId;
     } else if (category === 'announcement') {
         tag = 'woodson-announcement';
@@ -214,17 +221,20 @@ self.addEventListener('push', (event) => {
 
     event.waitUntil(
         clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-            // Do not show a push banner if the user is already actively viewing /study
-            const isViewingStudy = windowClients.some(
-                (c) => c.url.includes('/study') && (c.visibilityState === 'visible' || c.focused)
-            );
-            if (isViewingStudy) return;
+            const isGreeterTarget = targetUrl.includes('/visitors');
+            // Suppress push banner only if the user is already actively viewing the target app
+            const isActivelyViewing = windowClients.some((c) => {
+                const vis = (c.visibilityState === 'visible' || c.focused);
+                if (!vis) return false;
+                return isGreeterTarget ? c.url.includes('/visitors') : c.url.includes('/study');
+            });
+            if (isActivelyViewing) return;
             return self.registration.showNotification(data.title, {
                 body: data.body,
                 icon: data.icon || '/assets/img/pwa-192.png',
                 badge: data.badge || '/assets/img/logo-white.png',
                 tag: data.tag || meta.tag,
-                renotify: (meta.category === 'message' || meta.category === 'announcement'),
+                renotify: (meta.category === 'message' || meta.category === 'announcement' || meta.category === 'greeters'),
                 data: {
                     url: targetUrl,
                     category: meta.category,
@@ -238,10 +248,12 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
     const targetUrl = (event.notification && event.notification.data && event.notification.data.url) || '/study/?tab=mailbox';
+    const wantVisitors = targetUrl.includes('/visitors');
     event.waitUntil(
         clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
             for (const client of windowClients) {
-                if (client.url.includes('/study') && 'focus' in client) {
+                const match = wantVisitors ? client.url.includes('/visitors') : client.url.includes('/study');
+                if (match && 'focus' in client) {
                     if ('navigate' in client) client.navigate(targetUrl);
                     return client.focus();
                 }
