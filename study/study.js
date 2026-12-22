@@ -3927,10 +3927,34 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     recipient_id: activeChatPartnerId,
-                    subject: 'Chat',
+                    subject: activeChatPartnerId === -1 ? 'Greeters Chat' : 'Chat',
                     body: body
                 })
-            }).then(loadMailbox);
+            })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (res && res.ok) {
+                    loadMailbox();
+                } else {
+                    if (inp) inp.value = body;
+                    var typingEl = document.getElementById('chatTypingIndicator');
+                    if (typingEl) {
+                        var errMsg = (res && res.error) || 'Could not send message.';
+                        typingEl.textContent = errMsg;
+                        typingEl.hidden = false;
+                        setTimeout(function () { if (typingEl.textContent === errMsg) typingEl.hidden = true; }, 4500);
+                    }
+                }
+            })
+            .catch(function () {
+                if (inp) inp.value = body;
+                var typingEl = document.getElementById('chatTypingIndicator');
+                if (typingEl) {
+                    typingEl.textContent = 'Network error — could not send message.';
+                    typingEl.hidden = false;
+                    setTimeout(function () { typingEl.hidden = true; }, 4500);
+                }
+            });
         });
     }
 

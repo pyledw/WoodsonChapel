@@ -1276,6 +1276,12 @@
     function initChatDockUI() {
         document.getElementById('wChatFabBtn')?.addEventListener('click', toggleChatWindow);
         document.getElementById('wChatMinimizeBtn')?.addEventListener('click', () => setChatWindowOpen(false));
+        document.getElementById('wChatExpandFullBtn')?.addEventListener('click', () => {
+            const target = (activePane === 'thread' && activePartnerId !== null)
+                ? `${BASE_PATH}study/?tab=mailbox&chat=${encodeURIComponent(String(activePartnerId))}`
+                : `${BASE_PATH}study/?tab=mailbox`;
+            window.location.href = target;
+        });
         document.getElementById('wChatLivePreviewClose')?.addEventListener('click', () => {
             const p = document.getElementById('wChatLivePreview');
             if (p) p.hidden = true;
@@ -1431,8 +1437,15 @@
                             setTimeout(() => { if (typingEl.textContent === ((out && out.error) || 'Could not send message.')) typingEl.hidden = true; }, 4000);
                         }
                     }
-                } catch (_) {
+                } catch (err) {
                     if (replyInp) replyInp.value = body;
+                    const typingEl = document.getElementById('wChatTypingBar');
+                    if (typingEl) {
+                        const msg = (err && err.message) || 'Network error — could not send message.';
+                        typingEl.textContent = msg;
+                        typingEl.hidden = false;
+                        setTimeout(() => { if (typingEl.textContent === msg) typingEl.hidden = true; }, 4500);
+                    }
                 } finally {
                     if (sendBtn) sendBtn.disabled = false;
                     replyInp?.focus();

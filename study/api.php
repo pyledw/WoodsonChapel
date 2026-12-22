@@ -158,7 +158,7 @@ function get_db(string $dbFile): PDO {
             CREATE TABLE IF NOT EXISTS messages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 sender_id INTEGER NOT NULL DEFAULT 0,
-                sender_name TEXT NOT NULL DEFAULT "Woodson Chapel",
+                sender_name TEXT NOT NULL DEFAULT \'Woodson Chapel\',
                 recipient_id INTEGER NOT NULL,
                 subject TEXT NOT NULL DEFAULT "",
                 body TEXT NOT NULL,
@@ -214,7 +214,7 @@ function get_db(string $dbFile): PDO {
             CREATE TABLE IF NOT EXISTS user_thread_states (
                 user_id INTEGER NOT NULL,
                 partner_id INTEGER NOT NULL,
-                state TEXT NOT NULL DEFAULT "active",
+                state TEXT NOT NULL DEFAULT \'active\',
                 cleared_before_id INTEGER NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL,
                 PRIMARY KEY (user_id, partner_id)
@@ -1613,30 +1613,40 @@ if ($action === 'message_send') {
         $senderName = (string)$meRow['display_name'];
         $now = date('c');
         $ins = $pdo->prepare("INSERT INTO messages (sender_id, sender_name, recipient_id, subject, body, is_read, created_at) VALUES (?, ?, ?, 'Greeters Chat', ?, 0, ?)");
-        $ins->execute([$meId, $senderName, WOODSON_GREETERS_CHAT_ID, $body, $now]);
-        $msgId = (int)$pdo->lastInsertId();
+        try {
+            $ins->execute([$meId, $senderName, WOODSON_GREETERS_CHAT_ID, $body, $now]);
+            $msgId = (int)$pdo->lastInsertId();
+        } catch (Throwable $e) {
+            respond(['ok' => false, 'error' => 'Could not save Greeters message: ' . $e->getMessage()], 500);
+        }
 
-        $pdo->prepare('
-            INSERT INTO greeter_chat_reads (user_id, last_read_id, updated_at)
-            VALUES (?, ?, ?)
-            ON CONFLICT(user_id) DO UPDATE SET
-                last_read_id = MAX(greeter_chat_reads.last_read_id, excluded.last_read_id),
-                updated_at = excluded.updated_at
-        ')->execute([$meId, $msgId, $now]);
+        try {
+            $pdo->prepare('
+                INSERT INTO greeter_chat_reads (user_id, last_read_id, updated_at)
+                VALUES (?, ?, ?)
+                ON CONFLICT(user_id) DO UPDATE SET
+                    last_read_id = MAX(greeter_chat_reads.last_read_id, excluded.last_read_id),
+                    updated_at = excluded.updated_at
+            ')->execute([$meId, $msgId, $now]);
+        } catch (Throwable $e) {}
 
         // Unarchive Greeters Team Chat for sender if they had archived it
-        $pdo->prepare("
-            INSERT INTO user_thread_states (user_id, partner_id, state, cleared_before_id, updated_at)
-            VALUES (?, ?, 'active', 0, ?)
-            ON CONFLICT(user_id, partner_id) DO UPDATE SET state = 'active', updated_at = excluded.updated_at
-        ")->execute([$meId, WOODSON_GREETERS_CHAT_ID, $now]);
+        try {
+            $pdo->prepare("
+                INSERT INTO user_thread_states (user_id, partner_id, state, cleared_before_id, updated_at)
+                VALUES (?, ?, 'active', 0, ?)
+                ON CONFLICT(user_id, partner_id) DO UPDATE SET state = 'active', updated_at = excluded.updated_at
+            ")->execute([$meId, WOODSON_GREETERS_CHAT_ID, $now]);
+        } catch (Throwable $e) {}
 
-        $pdo->prepare('DELETE FROM chat_typing WHERE user_id = ? AND partner_id = ?')->execute([$meId, WOODSON_GREETERS_CHAT_ID]);
+        try {
+            $pdo->prepare('DELETE FROM chat_typing WHERE user_id = ? AND partner_id = ?')->execute([$meId, WOODSON_GREETERS_CHAT_ID]);
+        } catch (Throwable $e) {}
 
         $pushedDevices = 0;
-        $subs = woodson_get_greeter_push_subs($pdo, $meId, 'greeter_chat_alerts');
-        if ($subs) {
-            try {
+        try {
+            $subs = woodson_get_greeter_push_subs($pdo, $meId, 'greeter_chat_alerts');
+            if ($subs) {
                 $preview = strlen($body) > 100 ? (substr($body, 0, 97) . '...') : $body;
                 woodson_send_push_batch(
                     $pdo,
@@ -1648,9 +1658,9 @@ if ($action === 'message_send') {
                     ['category' => 'greeters', 'partnerId' => WOODSON_GREETERS_CHAT_ID]
                 );
                 $pushedDevices = count($subs);
-            } catch (Throwable $e) {
-                // Never fail chat send due to a push delivery error
             }
+        } catch (Throwable $e) {
+            // Never fail chat send due to a push delivery error
         }
         respond(['ok' => true, 'messageId' => $msgId, 'pushedDevices' => $pushedDevices]);
     }
