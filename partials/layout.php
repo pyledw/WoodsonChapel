@@ -393,7 +393,9 @@ function woodson_render_footer(string $basePath = '', string $extraScriptsHtml =
                     &nbsp;·&nbsp;
                     <button type="button" class="footer-theme-restore" id="woodsonRestoreThemes"><?= w_t('Layouts & Themes', 'Diseños y Temas') ?></button>
                     &nbsp;·&nbsp;
-                    <span class="site-version" title="Build version">v<?= htmlspecialchars(WOODSON_VERSION) ?></span>
+                    <span class="site-version" title="App version">App v<?= htmlspecialchars(WOODSON_VERSION) ?></span>
+                    &nbsp;·&nbsp;
+                    <span class="site-credit">Created by @PyleAdventures</span>
                 </span>
             </div>
         </div>

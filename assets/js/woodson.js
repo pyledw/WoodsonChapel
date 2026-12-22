@@ -5,18 +5,43 @@
 document.addEventListener('DOMContentLoaded', () => {
     const isEs = (document.documentElement.lang || 'en').toLowerCase().startsWith('es');
 
-    // 1. Mobile navigation drawer toggle
+    // 1. Mobile navigation drawer toggle (with body scroll lock so drawer scrolls, not background)
     const menuBtn = document.getElementById('woodsonMenuBtn');
     const mobileDrawer = document.getElementById('woodsonMobileDrawer');
     if (menuBtn && mobileDrawer) {
+        let menuSavedScrollY = 0;
+        let menuScrollLocked = false;
+        const syncMenuScrollLock = (isOpen) => {
+            if (isOpen && !menuScrollLocked) {
+                menuSavedScrollY = window.scrollY || window.pageYOffset || 0;
+                menuScrollLocked = true;
+                document.documentElement.classList.add('w-menu-open');
+                document.body.classList.add('w-menu-open');
+                document.body.style.top = `-${menuSavedScrollY}px`;
+            } else if (!isOpen && menuScrollLocked) {
+                menuScrollLocked = false;
+                document.documentElement.classList.remove('w-menu-open');
+                document.body.classList.remove('w-menu-open');
+                document.body.style.top = '';
+                window.scrollTo(0, menuSavedScrollY);
+            }
+        };
         menuBtn.addEventListener('click', () => {
-            const expanded = menuBtn.getAttribute('aria-expanded') === 'true';
-            menuBtn.setAttribute('aria-expanded', String(!expanded));
-            mobileDrawer.classList.toggle('is-open', !expanded);
-            menuBtn.querySelector('.menu-label').textContent = expanded
-                ? (isEs ? 'Menú' : 'Menu')
-                : (isEs ? 'Cerrar' : 'Close');
+            const willOpen = menuBtn.getAttribute('aria-expanded') !== 'true';
+            menuBtn.setAttribute('aria-expanded', String(willOpen));
+            mobileDrawer.classList.toggle('is-open', willOpen);
+            syncMenuScrollLock(willOpen);
+            const lbl = menuBtn.querySelector('.menu-label');
+            if (lbl) {
+                lbl.textContent = willOpen
+                    ? (isEs ? 'Cerrar' : 'Close')
+                    : (isEs ? 'Menú' : 'Menu');
+            }
         });
+        // Keep scroll lock in sync if another script closes the drawer
+        new MutationObserver(() => {
+            syncMenuScrollLock(mobileDrawer.classList.contains('is-open'));
+        }).observe(mobileDrawer, { attributes: true, attributeFilter: ['class'] });
     }
 
     // 2. Live Nashville (America/Chicago) "Next Gathering" banner

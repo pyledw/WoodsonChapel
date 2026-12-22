@@ -331,11 +331,30 @@ p:last-child {
     display: none;
     background: var(--paper);
     border-bottom: 2px solid var(--rule-strong);
-    padding: 1.25rem 1.35rem 1.75rem;
+    padding: 1.25rem 1.35rem calc(2rem + env(safe-area-inset-bottom));
+    max-height: calc(100dvh - 64px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    box-sizing: border-box;
 }
 
 .mobile-drawer.is-open {
     display: block;
+}
+
+html.w-menu-open {
+    overflow: hidden !important;
+    overscroll-behavior: none;
+}
+
+body.w-menu-open {
+    position: fixed !important;
+    left: 0;
+    right: 0;
+    width: 100%;
+    overflow: hidden !important;
+    overscroll-behavior: none;
 }
 
 .mobile-nav-list {
