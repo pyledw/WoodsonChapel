@@ -29,14 +29,11 @@ document.addEventListener('DOMContentLoaded', () => {
         menuBtn.addEventListener('click', () => {
             const willOpen = menuBtn.getAttribute('aria-expanded') !== 'true';
             menuBtn.setAttribute('aria-expanded', String(willOpen));
+            menuBtn.setAttribute('aria-label', willOpen
+                ? (isEs ? 'Cerrar menú' : 'Close menu')
+                : (isEs ? 'Menú' : 'Menu'));
             mobileDrawer.classList.toggle('is-open', willOpen);
             syncMenuScrollLock(willOpen);
-            const lbl = menuBtn.querySelector('.menu-label');
-            if (lbl) {
-                lbl.textContent = willOpen
-                    ? (isEs ? 'Cerrar' : 'Close')
-                    : (isEs ? 'Menú' : 'Menu');
-            }
         });
         // Keep scroll lock in sync if another script closes the drawer
         new MutationObserver(() => {

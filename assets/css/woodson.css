@@ -318,21 +318,32 @@ p:last-child {
     border: 1px solid var(--rule-strong);
     color: var(--ink);
     border-radius: var(--radius-sm);
-    padding: 0.5rem 0.8rem;
-    font-family: var(--font-sans);
-    font-size: 0.95rem;
-    font-weight: 600;
+    width: 38px;
+    height: 38px;
+    padding: 0 !important;
     align-items: center;
-    gap: 0.45rem;
+    justify-content: center;
     cursor: pointer;
+    flex-shrink: 0;
+}
+
+.menu-toggle .menu-icon-close {
+    display: none;
+}
+
+.menu-toggle[aria-expanded="true"] .menu-icon-bars {
+    display: none;
+}
+
+.menu-toggle[aria-expanded="true"] .menu-icon-close {
+    display: block;
 }
 
 .mobile-drawer {
     display: none;
     background: var(--paper);
     border-bottom: 2px solid var(--rule-strong);
-    padding: 1.25rem 1.35rem calc(2rem + env(safe-area-inset-bottom));
-    max-height: calc(100dvh - 64px);
+    padding: 1.25rem 1.35rem calc(2.25rem + env(safe-area-inset-bottom));
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
@@ -341,6 +352,8 @@ p:last-child {
 
 .mobile-drawer.is-open {
     display: block;
+    flex: 1 1 auto;
+    min-height: 0;
 }
 
 html.w-menu-open {
@@ -355,6 +368,20 @@ body.w-menu-open {
     width: 100%;
     overflow: hidden !important;
     overscroll-behavior: none;
+}
+
+body.w-menu-open .site-header {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    z-index: 500;
+    background-color: var(--paper);
 }
 
 .mobile-nav-list {
@@ -1672,8 +1699,9 @@ iframe {
     }
 
     .site-header .menu-toggle {
-        padding: 0.4rem 0.58rem !important;
-        font-size: 0.84rem !important;
+        width: 36px !important;
+        height: 36px !important;
+        padding: 0 !important;
     }
 }
 
