@@ -37,8 +37,9 @@
         return String(name || '?').trim().split(/\s+/).map((w) => w[0] || '').join('').slice(0, 2).toUpperCase() || '?';
     }
 
-    async function apiGet(action) {
-        const res = await fetch(`${API_BASE}?action=${encodeURIComponent(action)}`, { credentials: 'same-origin' });
+    async function apiGet(action, params = {}) {
+        const qs = new URLSearchParams(Object.assign({ action }, params));
+        const res = await fetch(`${API_BASE}?${qs.toString()}`, { credentials: 'same-origin' });
         return res.json();
     }
 
@@ -306,7 +307,7 @@
     async function refresh() {
         if (!authUser) return;
         try {
-            const res = await apiGet('messages_list');
+            const res = await apiGet('messages_list', { surface: 'website' });
             if (!res || !res.ok) return;
             inboxCache = Array.isArray(res.messages) ? res.messages : [];
             sentCache = Array.isArray(res.sentMessages) ? res.sentMessages : [];

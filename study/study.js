@@ -4057,7 +4057,7 @@
             if (menuBadgeEl) menuBadgeEl.hidden = true;
             return;
         }
-        fetch('api.php?action=messages_list', { credentials: 'same-origin' })
+        fetch('api.php?action=messages_list&surface=study', { credentials: 'same-origin' })
             .then(function (r) { return r.json(); })
             .then(function (res) {
                 if (!res || !res.ok) return;

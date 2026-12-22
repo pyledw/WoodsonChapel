@@ -5,7 +5,7 @@
  * with cache fallback (including ignoreSearch for ?v= cache-busted assets) when offline.
  * Never caches /study/api.php.
  */
-const CACHE_NAME = 'woodson-pwa-v2026-12-22-11';
+const CACHE_NAME = 'woodson-pwa-v2026-12-22-12';
 const PRECACHE_URLS = [
     '/',
     '/index.php',
@@ -273,14 +273,15 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
-    const targetUrl = (event.notification && event.notification.data && event.notification.data.url) || '/study/?tab=mailbox';
+    const targetUrl = (event.notification && event.notification.data && event.notification.data.url) || '/messages.php';
     const wantVisitors = targetUrl.includes('/greeters') || targetUrl.includes('/visitors');
+    const wantMessages = targetUrl.includes('/messages.php');
     event.waitUntil(
         clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
             for (const client of windowClients) {
                 const match = wantVisitors
                     ? (client.url.includes('/greeters') || client.url.includes('/visitors'))
-                    : client.url.includes('/study');
+                    : (wantMessages ? client.url.includes('/messages.php') : client.url.includes('/study'));
                 if (match && 'focus' in client) {
                     if ('navigate' in client) client.navigate(targetUrl);
                     return client.focus();

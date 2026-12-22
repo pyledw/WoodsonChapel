@@ -154,6 +154,9 @@ function get_db(string $dbFile): PDO {
         if (!in_array('push_when_open', $psCols, true)) {
             $pdo->exec('ALTER TABLE push_subscriptions ADD COLUMN push_when_open INTEGER NOT NULL DEFAULT 0');
         }
+        if (!in_array('last_chat_surface', $psCols, true)) {
+            $pdo->exec("ALTER TABLE push_subscriptions ADD COLUMN last_chat_surface TEXT NOT NULL DEFAULT 'website'");
+        }
         $pdo->exec('
             CREATE TABLE IF NOT EXISTS messages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -779,6 +782,19 @@ if ($action === 'google_login') {
 
 // --- POST/GET ?action=logout ---
 if ($action === 'logout') {
+    $logoutUid = (int)($_SESSION['study_user_id'] ?? 0);
+    if ($logoutUid > 0) {
+        try {
+            $pdo = get_db($dbFile);
+            $uStmt = $pdo->prepare('SELECT is_temp FROM users WHERE id = ? LIMIT 1');
+            $uStmt->execute([$logoutUid]);
+            $uRow = $uStmt->fetch();
+            if ($uRow && (int)($uRow['is_temp'] ?? 0) === 1) {
+                // Ensure signed-out guest accounts never continue receiving push notifications
+                $pdo->prepare('DELETE FROM push_subscriptions WHERE user_id = ?')->execute([$logoutUid]);
+            }
+        } catch (Throwable $e) {}
+    }
     $_SESSION = [];
     if (ini_get('session.use_cookies')) {
         $params = session_get_cookie_params();
@@ -1259,6 +1275,16 @@ if ($action === 'messages_list') {
     }
     $meId = (int)$meRow['id'];
     $meIsGreeter = is_greeter_row($meRow, $pdo);
+    $meIsTempForSurface = (int)($meRow['is_temp'] ?? 0) === 1;
+    $reqSurface = strtolower(trim((string)($_GET['surface'] ?? '')));
+    if ($meIsTempForSurface) {
+        $reqSurface = 'website';
+    }
+    if (in_array($reqSurface, ['website', 'study', 'greeters'], true)) {
+        try {
+            $pdo->prepare('UPDATE push_subscriptions SET last_chat_surface = ? WHERE user_id = ?')->execute([$reqSurface, $meId]);
+        } catch (Throwable $e) {}
+    }
 
     // Load per-user archive / delete conversation states
     $stateStmt = $pdo->prepare('SELECT partner_id, state, cleared_before_id FROM user_thread_states WHERE user_id = ?');
@@ -1586,33 +1612,52 @@ if ($action === 'message_send') {
         // Push to Greeters + Visitor's temp account (excluding sender)
         $targetSubs = woodson_get_greeter_push_subs($pdo, $meId, 'greeter_chat_alerts');
         $vUid = (int)$vgc['visitor_user_id'];
+        $visitorOnlySubs = [];
         if ($vUid > 0 && $vUid !== $meId) {
             $vsStmt = $pdo->prepare('SELECT * FROM push_subscriptions WHERE user_id = ? AND COALESCE(message_alerts, 1) = 1');
             $vsStmt->execute([$vUid]);
-            $vSubs = $vsStmt->fetchAll();
-            $seenEndpoints = [];
-            foreach ($targetSubs as $ts) $seenEndpoints[(string)$ts['endpoint']] = true;
-            foreach ($vSubs as $vs) {
-                if (!isset($seenEndpoints[(string)$vs['endpoint']])) {
-                    $targetSubs[] = $vs;
-                }
-            }
+            $visitorOnlySubs = $vsStmt->fetchAll();
         }
 
         $pushedDevices = 0;
-        if ($targetSubs) {
+        $preview = strlen($body) > 100 ? (substr($body, 0, 97) . '...') : $body;
+        $vIsTempStmt = $pdo->prepare('SELECT is_temp FROM users WHERE id = ? LIMIT 1');
+        $groupedSubs = ['website' => [], 'study' => [], 'greeters' => []];
+        $seenEndpoints = [];
+        foreach ($targetSubs as $ts) {
+            $ep = (string)$ts['endpoint'];
+            if (isset($seenEndpoints[$ep])) continue;
+            $seenEndpoints[$ep] = true;
+            $surf = (string)($ts['last_chat_surface'] ?? 'website');
+            if (!isset($groupedSubs[$surf])) $surf = 'website';
+            $groupedSubs[$surf][] = $ts;
+        }
+        foreach ($visitorOnlySubs as $vs) {
+            $ep = (string)$vs['endpoint'];
+            if (isset($seenEndpoints[$ep])) continue;
+            $seenEndpoints[$ep] = true;
+            $vIsTempStmt->execute([(int)$vs['user_id']]);
+            $isTempTarget = ((int)($vIsTempStmt->fetchColumn() ?: 0) === 1);
+            $surf = $isTempTarget ? 'website' : (string)($vs['last_chat_surface'] ?? 'website');
+            if (!isset($groupedSubs[$surf])) $surf = 'website';
+            $groupedSubs[$surf][] = $vs;
+        }
+        foreach ($groupedSubs as $surf => $sList) {
+            if (!$sList) continue;
+            $destUrl = $surf === 'greeters'
+                ? '/greeters.php#chat'
+                : ($surf === 'study' ? ('/study/?tab=mailbox&chat=' . $recipientId) : ('/messages.php?chat=' . $recipientId));
             try {
-                $preview = strlen($body) > 100 ? (substr($body, 0, 97) . '...') : $body;
                 woodson_send_push_batch(
                     $pdo,
                     $dataDir,
-                    $targetSubs,
+                    $sList,
                     (string)$vgc['title'] . ' · ' . $senderName,
                     $preview,
-                    '/study/?tab=mailbox&chat=' . $recipientId,
+                    $destUrl,
                     ['category' => 'greeters', 'partnerId' => $recipientId]
                 );
-                $pushedDevices = count($targetSubs);
+                $pushedDevices += count($sList);
             } catch (Throwable $e) {
                 // Never fail chat send due to a push delivery error
             }
@@ -1703,7 +1748,24 @@ if ($action === 'message_send') {
     $subs = $pStmt->fetchAll();
     if ($subs) {
         $preview = strlen($body) > 100 ? (substr($body, 0, 97) . '...') : $body;
-        woodson_send_push_batch($pdo, $dataDir, $subs, 'Message from ' . $senderName, $preview, '/study/?tab=mailbox&chat=' . (int)$meRow['id']);
+        $recIsTempStmt = $pdo->prepare('SELECT is_temp FROM users WHERE id = ? LIMIT 1');
+        $recIsTempStmt->execute([$recipientId]);
+        $recIsTemp = ((int)($recIsTempStmt->fetchColumn() ?: 0) === 1);
+        $bySurface = ['website' => [], 'study' => [], 'greeters' => []];
+        foreach ($subs as $s) {
+            $surf = $recIsTemp ? 'website' : (string)($s['last_chat_surface'] ?? 'website');
+            if (!isset($bySurface[$surf])) $surf = 'website';
+            $bySurface[$surf][] = $s;
+        }
+        foreach ($bySurface as $surf => $sList) {
+            if (!$sList) continue;
+            $dmUrl = $surf === 'greeters'
+                ? '/greeters.php#chat'
+                : ($surf === 'study' ? ('/study/?tab=mailbox&chat=' . (int)$meRow['id']) : ('/messages.php?chat=' . (int)$meRow['id']));
+            try {
+                woodson_send_push_batch($pdo, $dataDir, $sList, 'Message from ' . $senderName, $preview, $dmUrl);
+            } catch (Throwable $e) {}
+        }
     }
 
     // Auto-unarchive this thread for sender when they reply

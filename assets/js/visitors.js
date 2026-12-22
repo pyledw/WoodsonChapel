@@ -2030,7 +2030,7 @@
             return;
         }
         try {
-            const res = await apiGet('messages_list');
+            const res = await apiGet('messages_list', { surface: 'greeters' });
             ingestMessagesPayload(res);
         } catch (_) {}
     }

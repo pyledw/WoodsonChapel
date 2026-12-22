@@ -397,6 +397,16 @@
     }
 
     async function signOut() {
+        if (authUser && authUser.isTemp && 'serviceWorker' in navigator && 'PushManager' in window) {
+            try {
+                const reg = await navigator.serviceWorker.getRegistration();
+                const sub = reg ? await reg.pushManager.getSubscription() : null;
+                if (sub) {
+                    await apiPost('push_unsubscribe', { endpoint: sub.endpoint }).catch(() => {});
+                    await sub.unsubscribe().catch(() => {});
+                }
+            } catch (_) {}
+        }
         try {
             await apiPost('logout');
         } catch (_) {}
@@ -815,7 +825,7 @@
     async function refreshMessages() {
         if (!authUser) return null;
         try {
-            const res = await apiGet('messages_list');
+            const res = await apiGet('messages_list', { surface: 'website' });
             if (!res || !res.ok) return null;
 
             usersCache = Array.isArray(res.users) ? res.users : [];
