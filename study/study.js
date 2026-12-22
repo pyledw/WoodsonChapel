@@ -1184,6 +1184,22 @@
         document.getElementById('headerUsername').textContent = authUser ? firstName : 'Sign In';
         var headerMailBtn = document.getElementById('headerMailBtn');
         if (headerMailBtn) headerMailBtn.hidden = !authUser;
+        var sMenuName = document.getElementById('studyMenuFullName');
+        var sMenuHandle = document.getElementById('studyMenuHandle');
+        var sMenuRole = document.getElementById('studyMenuRoleBadge');
+        var sMenuGreeter = document.getElementById('studyMenuGreeterLink');
+        if (authUser) {
+            var isAdm = !!authUser.isAdmin;
+            var isGr = !!(authUser.isGreeter || authUser.isAdmin);
+            if (sMenuName) sMenuName.textContent = authUser.name || authUser.username;
+            if (sMenuHandle) sMenuHandle.textContent = '@' + (authUser.username || '');
+            if (sMenuRole) sMenuRole.textContent = isAdm ? 'Admin · Greeter' : (isGr ? 'Greeter' : 'Member');
+            if (sMenuGreeter) sMenuGreeter.hidden = !isGr;
+        } else {
+            var sMenu = document.getElementById('studyAccountMenu');
+            if (sMenu) sMenu.hidden = true;
+            if (sMenuGreeter) sMenuGreeter.hidden = true;
+        }
 
         // Play Banner
         document.getElementById('welcomeGreeting').textContent = authUser ? ('Hi, ' + firstName + '!') : 'Ready to play?';
@@ -1306,10 +1322,49 @@
         loginOverlay.hidden = true;
     }
 
-    document.getElementById('openLoginBtn').addEventListener('click', function () {
-        if (authUser) switchTab('profile');
-        else openLoginModal();
-    });
+    var studyLoginBtn = document.getElementById('openLoginBtn');
+    var studyAccMenu = document.getElementById('studyAccountMenu');
+    if (studyLoginBtn) {
+        studyLoginBtn.addEventListener('click', function (e) {
+            if (!authUser || !studyAccMenu) {
+                openLoginModal();
+                return;
+            }
+            e.stopPropagation();
+            var nextOpen = studyAccMenu.hidden;
+            studyAccMenu.hidden = !nextOpen;
+            studyLoginBtn.setAttribute('aria-expanded', String(nextOpen));
+        });
+    }
+    if (studyAccMenu) {
+        document.addEventListener('click', function (e) {
+            if (!studyAccMenu.hidden && !studyAccMenu.contains(e.target) && e.target !== studyLoginBtn && (!studyLoginBtn || !studyLoginBtn.contains(e.target))) {
+                studyAccMenu.hidden = true;
+                if (studyLoginBtn) studyLoginBtn.setAttribute('aria-expanded', 'false');
+            }
+        });
+    }
+    var studyMenuProfileBtn = document.getElementById('studyMenuProfileBtn');
+    if (studyMenuProfileBtn) {
+        studyMenuProfileBtn.addEventListener('click', function () {
+            if (studyAccMenu) studyAccMenu.hidden = true;
+            switchTab('profile');
+        });
+    }
+    var studyMenuMessagesBtn = document.getElementById('studyMenuMessagesBtn');
+    if (studyMenuMessagesBtn) {
+        studyMenuMessagesBtn.addEventListener('click', function () {
+            if (studyAccMenu) studyAccMenu.hidden = true;
+            switchTab('mailbox');
+        });
+    }
+    var studyMenuSignOutBtn = document.getElementById('studyMenuSignOutBtn');
+    if (studyMenuSignOutBtn) {
+        studyMenuSignOutBtn.addEventListener('click', function () {
+            if (studyAccMenu) studyAccMenu.hidden = true;
+            signOutUser();
+        });
+    }
     var profileSignInBtn = document.getElementById('profileSignInBtn');
     if (profileSignInBtn) profileSignInBtn.addEventListener('click', openLoginModal);
     document.getElementById('profileSignOutBtn').addEventListener('click', signOutUser);
@@ -3305,6 +3360,10 @@
     var mailboxSentCache = [];
     var mailboxTypingIds = [];
     var mailboxGreeterTypingNames = [];
+    var mailboxGroupThreads = [];
+    var mailboxGroupTypingNames = {};
+    var mailboxThreadStates = {};
+    var mailboxShowArchived = false;
     var activeChatPartnerId = null;
     var activeChatPartnerName = '';
     var lastChatRenderSig = '';
@@ -3340,6 +3399,9 @@
         if (authUser && (authUser.isGreeter || authUser.isAdmin)) {
             ensureThread(-1, 'Greeters Team Chat');
         }
+        mailboxGroupThreads.forEach(function (gt) {
+            ensureThread(gt.threadId, gt.title);
+        });
 
         mailboxInboxCache.forEach(function (m) {
             var t = ensureThread(m.senderId, m.senderName);
@@ -3373,6 +3435,7 @@
 
         var list = Object.keys(map).map(function (k) {
             map[k].messages.sort(function (a, b) { return a.id - b.id; });
+            map[k].state = mailboxThreadStates[String(map[k].partnerId)] || 'active';
             return map[k];
         });
         list.sort(function (a, b) {
@@ -3496,13 +3559,14 @@
             var visitorPortalLink = document.getElementById('chatOpenVisitorsLink');
             var bubblesEl = document.getElementById('chatBubblesList');
             var replyForm = document.getElementById('chatReplyForm');
+            var isGroupChat = (activeChatPartnerId === -1 || activeChatPartnerId <= -1001);
             if (partnerEl) {
                 partnerEl.textContent = (activeChatPartnerId === -1)
                     ? '👋 Greeters Team Chat'
-                    : (thread ? thread.partnerName : activeChatPartnerName);
+                    : (activeChatPartnerId <= -1001 ? ('👥 ' + (thread ? thread.partnerName : activeChatPartnerName)) : (thread ? thread.partnerName : activeChatPartnerName));
             }
             if (visitorPortalLink) {
-                visitorPortalLink.hidden = (activeChatPartnerId !== -1);
+                visitorPortalLink.hidden = !(isGroupChat && authUser && (authUser.isGreeter || authUser.isAdmin));
             }
             if (replyForm) replyForm.hidden = (activeChatPartnerId === 0);
 
@@ -3530,7 +3594,7 @@
                         var linkedVisitorId = visitorMatch ? parseInt(visitorMatch[1], 10) : 0;
                         var cleanText = visitorMatch ? rawText.replace(/\s*\[visitor:#\d+\]\s*$/, '') : rawText;
 
-                        if (activeChatPartnerId === -1 && !m.mine && !isSystemCard) {
+                        if (isGroupChat && !m.mine && !isSystemCard) {
                             var senderEl = document.createElement('strong');
                             senderEl.className = 'chat-bubble-sender';
                             senderEl.textContent = m.authorName || 'Greeter';
@@ -3544,7 +3608,7 @@
                         if (linkedVisitorId > 0) {
                             var vLink = document.createElement('a');
                             vLink.className = 'chat-visitor-chip';
-                            vLink.href = '../visitors?visitor=' + linkedVisitorId;
+                            vLink.href = '../greeters.php?visitor=' + linkedVisitorId;
                             vLink.textContent = 'View Visitor Card & Notes →';
                             b.appendChild(vLink);
                         }
@@ -3570,6 +3634,11 @@
                     dismissAppNotifications({ categories: ['message', 'announcement'], partnerId: activeChatPartnerId });
                 }
             }
+            var archBtn = document.getElementById('chatArchiveBtn');
+            if (archBtn) {
+                var isCurArch = !!(thread && thread.state === 'archived');
+                archBtn.textContent = isCurArch ? 'Unarchive' : 'Archive';
+            }
             var typingEl = document.getElementById('chatTypingIndicator');
             if (typingEl) {
                 var isTyping = mailboxTypingIds.indexOf(activeChatPartnerId) !== -1;
@@ -3584,18 +3653,41 @@
         }
         lastChatRenderSig = '';
 
+        var filterBar = document.getElementById('mailFilterBar');
+        if (filterBar) filterBar.hidden = false;
+        var archCountEl = document.getElementById('mailArchivedCount');
+        if (archCountEl) {
+            var visibleArchCount = threads.filter(function (t) { return t.state === 'archived' && t.messages.length > 0; }).length;
+            archCountEl.textContent = '(' + visibleArchCount + ')';
+            archCountEl.hidden = !(visibleArchCount > 0);
+        }
+        var showActiveBtn = document.getElementById('mailShowActiveBtn');
+        var showArchBtn = document.getElementById('mailShowArchivedBtn');
+        if (showActiveBtn) showActiveBtn.classList.toggle('is-active', !mailboxShowArchived);
+        if (showArchBtn) showArchBtn.classList.toggle('is-active', mailboxShowArchived);
+
         if (threadView) threadView.hidden = true;
         if (composeCard) composeCard.hidden = false;
         if (threadsLabel) threadsLabel.hidden = false;
         listEl.hidden = false;
         listEl.innerHTML = '';
 
-        if (threads.length === 0) {
-            listEl.innerHTML = '<p class="leaderboard-empty">No conversations yet — start a chat above!</p>';
+        var visibleThreads = threads.filter(function (t) {
+            if (mailboxShowArchived) return t.state === 'archived' && t.messages.length > 0;
+            if (t.state === 'archived') return false;
+            if (t.state === 'deleted' && t.messages.length === 0 && t.partnerId !== -1) return false;
+            if (t.partnerId !== -1 && t.messages.length === 0) return false;
+            return true;
+        });
+
+        if (visibleThreads.length === 0) {
+            listEl.innerHTML = mailboxShowArchived
+                ? '<p class="leaderboard-empty">No archived conversations.</p>'
+                : '<p class="leaderboard-empty">No conversations yet — start a chat above!</p>';
             return;
         }
 
-        threads.forEach(function (t) {
+        visibleThreads.forEach(function (t) {
             var last = t.messages[t.messages.length - 1];
             var card = document.createElement('article');
             card.className = 'mail-item mail-thread-row' + (t.unread > 0 ? ' is-unread' : '');
@@ -3628,6 +3720,61 @@
         chatBackBtn.addEventListener('click', function () {
             activeChatPartnerId = null;
             loadMailbox();
+        });
+    }
+
+    var mailShowActiveBtn = document.getElementById('mailShowActiveBtn');
+    var mailShowArchivedBtn = document.getElementById('mailShowArchivedBtn');
+    if (mailShowActiveBtn) {
+        mailShowActiveBtn.addEventListener('click', function () {
+            mailboxShowArchived = false;
+            renderMailboxList();
+        });
+    }
+    if (mailShowArchivedBtn) {
+        mailShowArchivedBtn.addEventListener('click', function () {
+            mailboxShowArchived = true;
+            renderMailboxList();
+        });
+    }
+
+    var chatArchiveBtn = document.getElementById('chatArchiveBtn');
+    if (chatArchiveBtn) {
+        chatArchiveBtn.addEventListener('click', function () {
+            if (activeChatPartnerId === null) return;
+            var cur = mailboxThreadStates[String(activeChatPartnerId)] || 'active';
+            var nextArch = cur !== 'archived';
+            fetch('api.php?action=thread_archive', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ partner_id: activeChatPartnerId, archived: nextArch })
+            }).then(function (r) { return r.json(); }).then(function (res) {
+                if (res && res.ok) {
+                    mailboxThreadStates[String(activeChatPartnerId)] = res.state;
+                    activeChatPartnerId = null;
+                    loadMailbox();
+                }
+            });
+        });
+    }
+
+    var chatDeleteBtn = document.getElementById('chatDeleteBtn');
+    if (chatDeleteBtn) {
+        chatDeleteBtn.addEventListener('click', function () {
+            if (activeChatPartnerId === null) return;
+            if (!confirm('Delete conversation with ' + (activeChatPartnerName || 'this contact') + ' from your view? (New future messages will still arrive.)')) return;
+            fetch('api.php?action=thread_delete', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ partner_id: activeChatPartnerId })
+            }).then(function (r) { return r.json(); }).then(function (res) {
+                if (res && res.ok) {
+                    activeChatPartnerId = null;
+                    loadMailbox();
+                }
+            });
         });
     }
 
@@ -3709,11 +3856,13 @@
         var dlEl = document.getElementById('mailRecipientDatalist');
         var badgeEl = document.getElementById('mailUnreadBadge');
         var hdrBadgeEl = document.getElementById('headerMailBadge');
+        var menuBadgeEl = document.getElementById('studyMenuMsgBadge');
         if (!listEl) return;
         if (!authUser) {
             listEl.innerHTML = '<p class="leaderboard-empty">Sign in to read and send messages.</p>';
             if (badgeEl) badgeEl.hidden = true;
             if (hdrBadgeEl) hdrBadgeEl.hidden = true;
+            if (menuBadgeEl) menuBadgeEl.hidden = true;
             return;
         }
         fetch('api.php?action=messages_list', { credentials: 'same-origin' })
@@ -3728,6 +3877,10 @@
                     hdrBadgeEl.textContent = String(res.unread || 0);
                     hdrBadgeEl.hidden = !(res.unread > 0);
                 }
+                if (menuBadgeEl) {
+                    menuBadgeEl.textContent = String(res.unread || 0);
+                    menuBadgeEl.hidden = !(res.unread > 0);
+                }
                 syncAppBadge(res.unread || 0);
                 if ((res.unread || 0) === 0) {
                     dismissAppNotifications({ categories: ['message', 'announcement'] });
@@ -3737,6 +3890,9 @@
                 mailboxSentCache = res.sentMessages || [];
                 mailboxTypingIds = Array.isArray(res.typingIds) ? res.typingIds : [];
                 mailboxGreeterTypingNames = Array.isArray(res.greeterTypingNames) ? res.greeterTypingNames : [];
+                mailboxGroupThreads = Array.isArray(res.groupThreads) ? res.groupThreads : [];
+                mailboxGroupTypingNames = (res.groupTypingNames && typeof res.groupTypingNames === 'object') ? res.groupTypingNames : {};
+                mailboxThreadStates = (res.threadStates && typeof res.threadStates === 'object') ? res.threadStates : {};
                 if (pendingDeepLinkChatId !== 0) {
                     var targetU = mailboxUsersCache.filter(function (u) { return u.id === pendingDeepLinkChatId; })[0];
                     activeChatPartnerId = pendingDeepLinkChatId;

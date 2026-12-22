@@ -269,7 +269,7 @@ function woodson_render_header(string $activePage = 'home', string $pageTitle = 
                             <button type="button" class="btn btn-outline btn-sm" id="wMobileProfileBtn">
                                 &#9881;&#65039; <?= w_t('Profile & Alerts', 'Perfil y Alertas') ?>
                             </button>
-                            <a class="btn btn-outline btn-sm" href="<?= $bp ?>visitors.php" id="wMobileGreeterLink" hidden>
+                            <a class="btn btn-outline btn-sm" href="<?= $bp ?>greeters.php" id="wMobileGreeterLink" hidden>
                                 &#128075; <?= w_t('Greeter Portal', 'Portal Recepción') ?>
                             </a>
                             <button type="button" class="btn btn-outline btn-sm" id="wMobileSignOutBtn">
@@ -612,6 +612,8 @@ function woodson_render_footer(string $basePath = '', string $extraScriptsHtml =
                     <span id="wChatHeadSub"><?= w_t('Woodson Chapel Community', 'Comunidad Woodson Chapel') ?></span>
                 </div>
                 <div class="w-chat-win-actions">
+                    <button type="button" class="w-chat-win-iconbtn" id="wChatArchiveThreadBtn" hidden title="<?= w_t('Archive conversation', 'Archivar conversación') ?>" aria-label="<?= w_t('Archive conversation', 'Archivar conversación') ?>">&#128451;&#65039;</button>
+                    <button type="button" class="w-chat-win-iconbtn" id="wChatDeleteThreadBtn" hidden title="<?= w_t('Delete conversation', 'Eliminar conversación') ?>" aria-label="<?= w_t('Delete conversation', 'Eliminar conversación') ?>">&#128465;&#65039;</button>
                     <button type="button" class="w-chat-win-iconbtn" id="wChatNewComposeToggle" title="<?= w_t('New conversation', 'Nueva conversación') ?>" aria-label="<?= w_t('New conversation', 'Nueva conversación') ?>">+</button>
                     <button type="button" class="w-chat-win-iconbtn" id="wChatMinimizeBtn" title="<?= w_t('Minimize', 'Minimizar') ?>" aria-label="<?= w_t('Minimize messages', 'Minimizar mensajes') ?>">&times;</button>
                 </div>
@@ -619,6 +621,10 @@ function woodson_render_footer(string $basePath = '', string $extraScriptsHtml =
 
             <!-- Pane 1: Conversations List + New Chat Picker -->
             <div class="w-chat-pane-list" id="wChatPaneList">
+                <div class="v-msg-filter-row">
+                    <button type="button" class="v-msg-filter-btn is-active" id="wChatShowActiveBtn"><?= w_t('Active', 'Activos') ?></button>
+                    <button type="button" class="v-msg-filter-btn" id="wChatShowArchivedBtn"><?= w_t('Archived', 'Archivados') ?> <span id="wChatArchivedCount" hidden>(0)</span></button>
+                </div>
                 <form class="w-chat-new-form" id="wChatNewForm" hidden>
                     <input type="text" id="wChatRecipientInput" list="wChatUsersDatalist" autocomplete="off" placeholder="<?= w_t('To: search a name or @username...', 'Para: busque un nombre o @usuario...') ?>">
                     <datalist id="wChatUsersDatalist"></datalist>

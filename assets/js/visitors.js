@@ -35,6 +35,10 @@
     let msgSentCache = [];
     let msgTypingIds = [];
     let msgGreeterTypingNames = [];
+    let msgThreadStates = {};
+    let msgGroupThreads = [];
+    let msgGroupTypingNames = {};
+    let msgShowArchived = false;
     let activePartnerId = GREETERS_CHAT_ID;
     let activePartnerName = 'Greeters Team Chat';
     let lastThreadListSig = '';
@@ -333,12 +337,23 @@
                         refreshExpandSectionBadges(form);
                         if (slotSel) slotSel.value = defaultServiceSlot;
                         if (formWrap) formWrap.hidden = true;
+
+                        // Automatically sign guest into their background temp account so messaging works immediately
+                        if (out.tempUser && window.WoodsonAuthChat && typeof window.WoodsonAuthChat.setUser === 'function') {
+                            window.WoodsonAuthChat.setUser(out.tempUser);
+                        }
+
                         if (successWrap) {
                             const heading = document.getElementById('vcThanksHeading');
                             if (heading && out.name) {
                                 heading.textContent = isEs
                                     ? `¡Gracias por acompañarnos, ${out.name}!`
                                     : `Thank you for visiting, ${out.name}!`;
+                            }
+                            const notifBox = document.getElementById('vcThanksNotifPrompt');
+                            if (notifBox) {
+                                const canAskPush = ('Notification' in window) && ('serviceWorker' in navigator) && ('PushManager' in window) && Notification.permission !== 'denied';
+                                notifBox.hidden = !canAskPush || Notification.permission === 'granted';
                             }
                             successWrap.hidden = false;
                             successWrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -366,6 +381,32 @@
             resetBtn.addEventListener('click', () => {
                 if (successWrap) successWrap.hidden = true;
                 if (formWrap) formWrap.hidden = false;
+            });
+        }
+
+        const vcNotifBtn = document.getElementById('vcEnableNotifBtn');
+        if (vcNotifBtn) {
+            vcNotifBtn.addEventListener('click', async () => {
+                vcNotifBtn.disabled = true;
+                const txt = document.getElementById('vcThanksNotifText');
+                try {
+                    if (window.WoodsonAuthChat && typeof window.WoodsonAuthChat.enablePushNotifications === 'function') {
+                        await window.WoodsonAuthChat.enablePushNotifications();
+                    } else {
+                        await requestGreeterPushSubscription();
+                    }
+                    vcNotifBtn.hidden = true;
+                    if (txt) {
+                        txt.textContent = isEs
+                            ? '✓ ¡Notificaciones activadas! Le avisaremos en cuanto el equipo responda.'
+                            : '✓ Notifications enabled! We’ll alert you right away if our greeting team messages you.';
+                    }
+                } catch (err) {
+                    vcNotifBtn.disabled = false;
+                    if (txt) {
+                        txt.textContent = (err && err.message) || 'Could not enable notifications on this device.';
+                    }
+                }
             });
         }
     }
@@ -400,30 +441,20 @@
         authUser = user || null;
         const canGreet = !!(authUser && (authUser.isGreeter || authUser.isAdmin));
         const isAdmin = !!(authUser && authUser.isAdmin);
+        const isGreeterPage = !!document.getElementById('greeterWorkspaceSection');
 
-        const modeTabs = document.getElementById('visitorsModeTabs');
-        const guestHint = document.getElementById('visitorsGuestHint');
-        const userLabel = document.getElementById('vAuthUserLabel');
-        const loginBtn = document.getElementById('vOpenLoginBtn');
-        const signOutBtn = document.getElementById('vSignOutBtn');
+        const signInGate = document.getElementById('vGreeterSignInGate');
         const pendingNotice = document.getElementById('vPendingGreeterNotice');
         const adminTabBtn = document.getElementById('gAdminTabBtn');
 
-        if (modeTabs) modeTabs.hidden = !canGreet;
-        if (guestHint) guestHint.hidden = canGreet;
-        if (loginBtn) loginBtn.hidden = !!authUser;
-        if (signOutBtn) signOutBtn.hidden = !authUser;
+        if (signInGate) signInGate.hidden = !!authUser;
         if (pendingNotice) pendingNotice.hidden = !(authUser && !canGreet);
         if (adminTabBtn) adminTabBtn.hidden = !isAdmin;
 
-        if (userLabel) {
-            if (authUser) {
-                const roleTag = isAdmin ? 'Admin · Greeter' : (canGreet ? 'Greeter' : 'Member');
-                userLabel.textContent = `${authUser.name} (${roleTag})`;
-                userLabel.hidden = false;
-            } else {
-                userLabel.hidden = true;
-            }
+        if (!isGreeterPage) {
+            // Public /visitors connection card page: never show Greeter UI
+            stopLivePolling();
+            return;
         }
 
         if (canGreet) {
@@ -442,7 +473,8 @@
             const pushBanner = document.getElementById('vGreeterPushBanner');
             if (pushBtn) pushBtn.hidden = true;
             if (pushBanner) pushBanner.hidden = true;
-            setViewMode('card');
+            const greeterSec = document.getElementById('greeterWorkspaceSection');
+            if (greeterSec) greeterSec.hidden = true;
         }
     }
 
@@ -1194,7 +1226,8 @@
         currentProfile = {
             visitor: detail.visitor,
             visits: detail.visits || [],
-            notes: detail.notes || []
+            notes: detail.notes || [],
+            groupChat: detail.groupChat || null
         };
 
         populateVisitorProfileModal();
@@ -1267,6 +1300,13 @@
             todayBtn.textContent = v.visitedToday ? '✓ Visited Today' : '+ Mark Visited Today';
             todayBtn.classList.toggle('v-btn-checked', !!v.visitedToday);
             todayBtn.classList.toggle('btn-outline', !v.visitedToday);
+        }
+
+        const grpBtn = document.getElementById('vpGroupChatBtn');
+        if (grpBtn) {
+            grpBtn.innerHTML = currentProfile.groupChat
+                ? '&#128101; Open Group Chat'
+                : '&#128101; Group Chat w/ Visitor';
         }
 
         const contactStrip = document.getElementById('vpQuickContactStrip');
@@ -1652,6 +1692,30 @@
             }
         });
 
+        document.getElementById('vpGroupChatBtn')?.addEventListener('click', async () => {
+            if (!currentProfile || !currentProfile.visitor) return;
+            const v = currentProfile.visitor;
+            const btn = document.getElementById('vpGroupChatBtn');
+            if (btn) btn.disabled = true;
+            try {
+                const out = await apiPost('visitor_group_chat_create', { visitor_id: v.id });
+                if (out && out.ok && out.groupChat) {
+                    currentProfile.groupChat = out.groupChat;
+                    showToast(out.created
+                        ? `Created group chat with ${v.fullName} & entire Greeter team!`
+                        : `Opened group chat with ${v.fullName}.`);
+                    closeVisitorProfile();
+                    await loadMessaging();
+                    openConversationThread(out.groupChat.threadId, out.groupChat.title);
+                    switchGreeterTab('chat');
+                } else {
+                    showToast((out && out.error) || 'Could not create group chat.', true);
+                }
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+
         document.getElementById('vpShareToChatBtn')?.addEventListener('click', () => {
             if (!currentProfile || !currentProfile.visitor) return;
             const v = currentProfile.visitor;
@@ -1852,6 +1916,11 @@
         // Always pin Greeters Team Chat #1 for Greeters & Admins
         ensure(GREETERS_CHAT_ID, 'Greeters Team Chat');
 
+        // Include all Visitor + Greeters Group Chats
+        msgGroupThreads.forEach((gt) => {
+            ensure(gt.threadId, gt.title);
+        });
+
         msgInboxCache.forEach((m) => {
             const t = ensure(m.senderId, m.senderName);
             t.messages.push({
@@ -1891,6 +1960,7 @@
         const threads = Array.from(map.values());
         threads.forEach((t) => {
             t.messages.sort((a, b) => a.id - b.id);
+            t.state = msgThreadStates[String(t.partnerId)] || 'active';
         });
         threads.sort((a, b) => {
             if (a.partnerId === GREETERS_CHAT_ID && b.partnerId !== GREETERS_CHAT_ID) return -1;
@@ -1907,6 +1977,9 @@
         msgSentCache = Array.isArray(res.sentMessages) ? res.sentMessages : [];
         msgTypingIds = Array.isArray(res.typingIds) ? res.typingIds : [];
         msgGreeterTypingNames = Array.isArray(res.greeterTypingNames) ? res.greeterTypingNames : [];
+        msgThreadStates = (res.threadStates && typeof res.threadStates === 'object') ? res.threadStates : {};
+        msgGroupThreads = Array.isArray(res.groupThreads) ? res.groupThreads : [];
+        msgGroupTypingNames = (res.groupTypingNames && typeof res.groupTypingNames === 'object') ? res.groupTypingNames : {};
 
         populateRecipientDatalist();
         renderMessagingApp();
@@ -1974,10 +2047,26 @@
             });
         }
 
-        const totalUnread = threads.reduce((sum, t) => sum + t.unread, 0);
+        const totalUnread = threads.reduce((sum, t) => sum + (t.state === 'archived' ? 0 : t.unread), 0);
         updateMessagingUnreadBadge(totalUnread);
 
-        const otherUnread = threads.reduce((sum, t) => sum + (t.partnerId === activePartnerId ? 0 : t.unread), 0);
+        const archCountEl = document.getElementById('vMsgArchivedCount');
+        if (archCountEl) {
+            const visibleArch = threads.filter((t) => t.state === 'archived' && t.messages.length > 0).length;
+            archCountEl.textContent = `(${visibleArch})`;
+            archCountEl.hidden = !(visibleArch > 0);
+        }
+        document.getElementById('vMsgShowActiveBtn')?.classList.toggle('is-active', !msgShowArchived);
+        document.getElementById('vMsgShowArchivedBtn')?.classList.toggle('is-active', msgShowArchived);
+
+        const archBtn = document.getElementById('vMsgArchiveBtn');
+        if (archBtn && activeThread) {
+            const isArch = activeThread.state === 'archived';
+            archBtn.title = isArch ? 'Unarchive conversation' : 'Archive conversation';
+            archBtn.innerHTML = isArch ? '&#128229;' : '&#128451;&#65039;';
+        }
+
+        const otherUnread = threads.reduce((sum, t) => sum + (t.partnerId === activePartnerId || t.state === 'archived' ? 0 : t.unread), 0);
         const mobileBackUnread = document.getElementById('vMsgMobileBackUnread');
         if (mobileBackUnread) {
             mobileBackUnread.textContent = String(otherUnread);
@@ -1987,15 +2076,26 @@
         // Render Left Thread List
         const threadListEl = document.getElementById('vMsgThreadList');
         if (threadListEl) {
-            const listSig = threads.map((t) => `${t.partnerId}:${t.lastId}:${t.unread}:${t.partnerId === activePartnerId ? 1 : 0}`).join('|');
+            const visibleThreads = threads.filter((t) => {
+                if (msgShowArchived) return t.state === 'archived' && t.messages.length > 0;
+                if (t.state === 'archived') return false;
+                if (t.state === 'deleted' && t.messages.length === 0 && t.partnerId !== GREETERS_CHAT_ID) return false;
+                if (t.partnerId !== GREETERS_CHAT_ID && t.messages.length === 0) return false;
+                return true;
+            });
+            const listSig = `${msgShowArchived ? 'A' : 'I'}:` + visibleThreads.map((t) => `${t.partnerId}:${t.lastId}:${t.unread}:${t.partnerId === activePartnerId ? 1 : 0}`).join('|');
             if (listSig !== lastThreadListSig) {
                 lastThreadListSig = listSig;
                 threadListEl.innerHTML = '';
-                threads.forEach((t) => {
-                    const isGroup = (t.partnerId === GREETERS_CHAT_ID);
+                if (visibleThreads.length === 0) {
+                    threadListEl.innerHTML = `<div class="w-chat-empty"><strong>${msgShowArchived ? 'No archived conversations' : 'No active conversations'}</strong><span>${msgShowArchived ? 'Archived threads appear here.' : 'Click + New to start a chat.'}</span></div>`;
+                }
+                visibleThreads.forEach((t) => {
+                    const isGroup = (t.partnerId === GREETERS_CHAT_ID || t.partnerId <= -1001);
+                    const isVisitorGroup = (t.partnerId <= -1001);
                     const isActive = (t.partnerId === activePartnerId);
                     const last = t.messages[t.messages.length - 1];
-                    let preview = isGroup ? 'Team chat & live Connection Card alerts' : 'Start a conversation';
+                    let preview = isVisitorGroup ? 'Group chat with visitor & greeting team' : (isGroup ? 'Team chat & live Connection Card alerts' : 'Start a conversation');
                     if (last) {
                         const cleanBody = String(last.body || '').replace(/\s*\[visitor:#\d+\]\s*$/, '');
                         const who = last.mine ? 'You: ' : (isGroup && last.authorName ? `${last.authorName}: ` : '');
@@ -2012,7 +2112,7 @@
 
                     item.innerHTML = `
                         <div class="v-msg-thread-avatar ${isGroup ? 'is-group' : ''}">
-                            ${isGroup ? '&#128075;' : escapeHtml(initialsOf(t.partnerName))}
+                            ${isVisitorGroup ? '&#128101;' : (isGroup ? '&#128075;' : escapeHtml(initialsOf(t.partnerName)))}
                         </div>
                         <div class="v-msg-thread-body">
                             <div class="v-msg-thread-top">
@@ -2034,7 +2134,8 @@
         }
 
         // Render Right Active Chat Header
-        const isGroupChat = (activePartnerId === GREETERS_CHAT_ID);
+        const isGroupChat = (activePartnerId === GREETERS_CHAT_ID || activePartnerId <= -1001);
+        const isVisitorGroup = (activePartnerId <= -1001);
         const isSystemAnnouncements = (activePartnerId === 0);
         const avatarEl = document.getElementById('vMsgActiveAvatar');
         const titleEl = document.getElementById('vMsgActiveTitle');
@@ -2044,12 +2145,14 @@
         const chatInp = document.getElementById('gChatInput');
 
         if (avatarEl) {
-            avatarEl.innerHTML = isGroupChat ? '&#128075;' : escapeHtml(initialsOf(activePartnerName));
+            avatarEl.innerHTML = isVisitorGroup ? '&#128101;' : (isGroupChat ? '&#128075;' : escapeHtml(initialsOf(activePartnerName)));
             avatarEl.classList.toggle('is-group', isGroupChat);
         }
         if (titleEl) titleEl.textContent = activePartnerName;
         if (subEl) {
-            if (isGroupChat) {
+            if (isVisitorGroup) {
+                subEl.textContent = 'Shared group chat: Visitor + Entire Greeting Team';
+            } else if (isGroupChat) {
                 subEl.textContent = `${greetersRoster.length || 'All'} Greeters & Admins · Live Push Channel`;
             } else if (isSystemAnnouncements) {
                 subEl.textContent = 'Church Announcements';
@@ -2084,8 +2187,11 @@
         if (typingEl) {
             const isTyping = msgTypingIds.includes(activePartnerId);
             if (isTyping) {
-                if (isGroupChat && msgGreeterTypingNames.length > 0) {
-                    typingEl.textContent = `${msgGreeterTypingNames.join(', ')} ${msgGreeterTypingNames.length === 1 ? 'is' : 'are'} typing...`;
+                const gNames = isVisitorGroup
+                    ? (msgGroupTypingNames[String(activePartnerId)] || [])
+                    : msgGreeterTypingNames;
+                if (isGroupChat && gNames.length > 0) {
+                    typingEl.textContent = `${gNames.join(', ')} ${gNames.length === 1 ? 'is' : 'are'} typing...`;
                 } else {
                     typingEl.textContent = `${activePartnerName} is typing...`;
                 }
@@ -2145,12 +2251,26 @@
                             <span class="v-chat-sys-time">${escapeHtml(formatShortTime(m.createdAt))}</span>
                         </div>
                         <div class="v-chat-sys-body"></div>
-                        ${linkedVisitorId > 0 ? `<button type="button" class="v-chat-visitor-btn" data-open-vid="${linkedVisitorId}">Open Visitor Card &amp; Notes &rarr;</button>` : ''}
+                        ${linkedVisitorId > 0 ? `
+                            <div style="display:flex; flex-wrap:wrap; gap:0.4rem; margin-top:0.5rem;">
+                                <button type="button" class="v-chat-visitor-btn" style="margin-top:0;" data-open-vid="${linkedVisitorId}">Open Card &amp; Notes &rarr;</button>
+                                <button type="button" class="v-chat-visitor-btn" style="margin-top:0; background:var(--clay);" data-group-vid="${linkedVisitorId}">&#128101; Group Chat</button>
+                            </div>
+                        ` : ''}
                     </div>
                 `;
                 row.querySelector('.v-chat-sys-body').textContent = cleanBody.replace(/^📋\s*New Connection Card\s*/i, '');
                 row.querySelector('[data-open-vid]')?.addEventListener('click', () => {
                     openVisitorProfile(linkedVisitorId);
+                });
+                row.querySelector('[data-group-vid]')?.addEventListener('click', async () => {
+                    const out = await apiPost('visitor_group_chat_create', { visitor_id: linkedVisitorId });
+                    if (out && out.ok && out.groupChat) {
+                        await loadMessaging();
+                        openConversationThread(out.groupChat.threadId, out.groupChat.title);
+                    } else {
+                        showToast((out && out.error) || 'Could not start group chat.', true);
+                    }
                 });
             } else {
                 const authorKey = m.mine ? 'me' : `u:${m.authorName}`;
@@ -2197,6 +2317,47 @@
                 if (app) app.setAttribute('data-mobile-pane', 'list');
             });
         }
+
+        document.getElementById('vMsgShowActiveBtn')?.addEventListener('click', () => {
+            msgShowArchived = false;
+            lastThreadListSig = '';
+            renderMessagingApp();
+        });
+        document.getElementById('vMsgShowArchivedBtn')?.addEventListener('click', () => {
+            msgShowArchived = true;
+            lastThreadListSig = '';
+            renderMessagingApp();
+        });
+        document.getElementById('vMsgArchiveBtn')?.addEventListener('click', async () => {
+            if (activePartnerId === null) return;
+            const curState = msgThreadStates[String(activePartnerId)] || 'active';
+            const nextArch = curState !== 'archived';
+            const out = await apiPost('thread_archive', { partner_id: activePartnerId, archived: nextArch });
+            if (out && out.ok) {
+                msgThreadStates[String(activePartnerId)] = out.state;
+                lastThreadListSig = '';
+                showToast(nextArch ? 'Conversation archived.' : 'Conversation moved back to Active.');
+                await loadMessaging();
+            }
+        });
+        document.getElementById('vMsgDeleteBtn')?.addEventListener('click', async () => {
+            if (activePartnerId === null) return;
+            if (!confirm(`Delete conversation with ${activePartnerName || 'this contact'} from your view? (Future messages will still arrive.)`)) return;
+            const out = await apiPost('thread_delete', { partner_id: activePartnerId });
+            if (out && out.ok) {
+                activePartnerId = GREETERS_CHAT_ID;
+                activePartnerName = 'Greeters Team Chat';
+                lastThreadListSig = '';
+                lastChatStreamSig = '';
+                showToast('Conversation deleted from your view.');
+                await loadMessaging();
+            }
+        });
+        document.getElementById('gGateSignInBtn')?.addEventListener('click', () => {
+            if (window.WoodsonAuthChat && typeof window.WoodsonAuthChat.openAuthModal === 'function') {
+                window.WoodsonAuthChat.openAuthModal('login');
+            }
+        });
 
         if (newBtn && newForm) {
             newBtn.addEventListener('click', () => {
@@ -2348,6 +2509,7 @@
                         <span>@${escapeHtml(u.username)}${u.email ? ` · ${escapeHtml(u.email)}` : ''}</span>
                         ${u.isAdmin ? '<span class="v-mini-tag">Admin</span>' : ''}
                         ${u.isExplicitGreeter ? '<span class="v-mini-tag is-greeter-tag">Greeter</span>' : ''}
+                        ${u.isTemp ? '<span class="v-mini-tag">Temp Guest</span>' : ''}
                     </div>
                 </div>
                 <div>

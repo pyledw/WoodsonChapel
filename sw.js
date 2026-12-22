@@ -5,12 +5,13 @@
  * with cache fallback (including ignoreSearch for ?v= cache-busted assets) when offline.
  * Never caches /study/api.php.
  */
-const CACHE_NAME = 'woodson-pwa-v2026-12-22-1';
+const CACHE_NAME = 'woodson-pwa-v2026-12-22-2';
 const PRECACHE_URLS = [
     '/',
     '/index.php',
     '/visit.php',
     '/visitors.php',
+    '/greeters.php',
     '/classes.php',
     '/ministries.php',
     '/community.php',
@@ -130,7 +131,7 @@ function classifyNotification(urlStr, explicitCategory, explicitPartnerId) {
         if (u.indexOf('visitor=') !== -1) {
             category = 'visitor_card';
             partnerId = -1;
-        } else if (u.indexOf('/visitors') !== -1) {
+        } else if (u.indexOf('/greeters') !== -1 || u.indexOf('/visitors') !== -1) {
             category = 'greeters';
             partnerId = -1;
         } else if (chatMatch) {
@@ -237,14 +238,16 @@ self.addEventListener('push', (event) => {
             const isUrgentVisitorCard = (meta.category === 'visitor_card' || data.urgent === true);
             const allowWhenOpen = (data.allowWhenOpen === true);
             if (!allowWhenOpen) {
-                const isGreeterTarget = targetUrl.includes('/visitors');
+                const isGreeterTarget = targetUrl.includes('/greeters') || targetUrl.includes('/visitors');
                 const isActivelyViewing = windowClients.some((c) => {
                     const vis = (c.visibilityState === 'visible' || c.focused);
                     if (!vis) return false;
                     if (isUrgentVisitorCard) {
-                        return c.url.includes('/visitors');
+                        return c.url.includes('/greeters') || c.url.includes('/visitors');
                     }
-                    return isGreeterTarget ? (c.url.includes('/visitors') && c.url.includes('#chat')) : c.url.includes('/study');
+                    return isGreeterTarget
+                        ? ((c.url.includes('/greeters') || c.url.includes('/visitors')) && c.url.includes('#chat'))
+                        : c.url.includes('/study');
                 });
                 if (isActivelyViewing) return;
             }
@@ -271,11 +274,13 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
     event.notification.close();
     const targetUrl = (event.notification && event.notification.data && event.notification.data.url) || '/study/?tab=mailbox';
-    const wantVisitors = targetUrl.includes('/visitors');
+    const wantVisitors = targetUrl.includes('/greeters') || targetUrl.includes('/visitors');
     event.waitUntil(
         clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
             for (const client of windowClients) {
-                const match = wantVisitors ? client.url.includes('/visitors') : client.url.includes('/study');
+                const match = wantVisitors
+                    ? (client.url.includes('/greeters') || client.url.includes('/visitors'))
+                    : client.url.includes('/study');
                 if (match && 'focus' in client) {
                     if ('navigate' in client) client.navigate(targetUrl);
                     return client.focus();

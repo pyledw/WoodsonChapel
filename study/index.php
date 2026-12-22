@@ -62,10 +62,37 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
                     <span aria-hidden="true">&#128172;</span>
                     <span class="header-mail-badge" id="headerMailBadge" hidden>0</span>
                 </button>
-                <button type="button" class="user-chip" id="openLoginBtn" title="Account">
-                    <span class="user-chip-avatar" id="headerAvatar">?</span>
-                    <span class="user-chip-name" id="headerUsername">Sign In</span>
-                </button>
+                <div class="study-account-wrap" id="studyAccountWrap">
+                    <button type="button" class="user-chip" id="openLoginBtn" title="Account" aria-expanded="false" aria-controls="studyAccountMenu">
+                        <span class="user-chip-avatar" id="headerAvatar">?</span>
+                        <span class="user-chip-name" id="headerUsername">Sign In</span>
+                    </button>
+                    <div class="study-account-popover" id="studyAccountMenu" hidden>
+                        <div class="study-account-popover-head">
+                            <strong id="studyMenuFullName">Member</strong>
+                            <span id="studyMenuHandle">@username</span>
+                            <span class="study-account-role-pill" id="studyMenuRoleBadge">Member</span>
+                        </div>
+                        <div class="study-account-popover-links">
+                            <button type="button" class="study-account-menu-item" id="studyMenuProfileBtn">
+                                <span>&#9881;&#65039; Profile &amp; Notifications</span>
+                            </button>
+                            <button type="button" class="study-account-menu-item" id="studyMenuMessagesBtn">
+                                <span>&#128172; Messages</span>
+                                <span class="study-menu-unread-pill" id="studyMenuMsgBadge" hidden>0</span>
+                            </button>
+                            <a class="study-account-menu-item" id="studyMenuGreeterLink" href="../greeters.php" hidden>
+                                <span>&#128075; Greeter Portal</span>
+                            </a>
+                            <a class="study-account-menu-item" href="../index.php?pwa=website">
+                                <span>&#127968; Back to Woodson Website</span>
+                            </a>
+                            <button type="button" class="study-account-menu-item is-signout" id="studyMenuSignOutBtn">
+                                <span>Sign Out</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
             </div>
         </header>
 
@@ -213,7 +240,9 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
                     <div class="chat-thread-head">
                         <button type="button" class="admin-mini-btn" id="chatBackBtn">&larr; All Chats</button>
                         <strong id="chatThreadPartner" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Conversation</strong>
-                        <a href="../visitors" class="admin-mini-btn" id="chatOpenVisitorsLink" hidden style="text-decoration:none;">Visitors &rarr;</a>
+                        <a href="../greeters.php" class="admin-mini-btn" id="chatOpenVisitorsLink" hidden style="text-decoration:none;">Greeters &rarr;</a>
+                        <button type="button" class="admin-mini-btn" id="chatArchiveBtn" title="Archive conversation">Archive</button>
+                        <button type="button" class="admin-mini-btn is-danger" id="chatDeleteBtn" title="Delete conversation">Delete</button>
                     </div>
                     <div class="chat-bubbles" id="chatBubblesList"></div>
                     <div class="chat-typing-bar" id="chatTypingIndicator" hidden></div>
@@ -223,7 +252,13 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
                     </form>
                 </div>
 
-                <div class="section-label" id="mailThreadsLabel" style="margin-top:1.1rem;">Conversations</div>
+                <div class="mail-filter-bar" id="mailFilterBar">
+                    <span class="section-label" id="mailThreadsLabel" style="margin:0;">Conversations</span>
+                    <div class="mail-filter-pills">
+                        <button type="button" class="filter-pill is-active" id="mailShowActiveBtn">Active</button>
+                        <button type="button" class="filter-pill" id="mailShowArchivedBtn">Archived <span id="mailArchivedCount" hidden>(0)</span></button>
+                    </div>
+                </div>
                 <div class="mail-list" id="mailboxList" style="margin-top:0.5rem;">
                     <p class="leaderboard-empty">Sign in to view and send messages.</p>
                 </div>
@@ -375,7 +410,7 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
                     <div>
                         <span class="banner-eyebrow">Church Administration</span>
                         <h2 class="section-hero-title">Admin Controls</h2>
-                        <p class="section-hero-sub">Manage groups, assign <strong>Greeter</strong> &amp; Admin roles, send push notifications, and manage accounts. <a href="../visitors" style="font-weight:700;">Open /visitors Greeter Portal &rarr;</a></p>
+                        <p class="section-hero-sub">Manage groups, assign <strong>Greeter</strong> &amp; Admin roles, send push notifications, and manage accounts. <a href="../greeters.php" style="font-weight:700;">Open /greeters Portal &rarr;</a></p>
                     </div>
                 </div>
                 <div id="adminPanelWrap" style="margin-top:0.9rem;">

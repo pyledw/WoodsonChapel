@@ -4586,3 +4586,65 @@ body[data-theme="vespers"] .w-chat-win-head {
 .w-prof-status[hidden] {
     display: none;
 }
+
+
+/* Conversation Archive / Delete Actions & Active/Archived Filter Bar */
+.v-msg-filter-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.3rem;
+    padding: 0.45rem 0.65rem;
+    background: var(--paper-alt);
+    border-bottom: 1px solid var(--rule);
+    flex-shrink: 0;
+}
+
+.v-msg-filter-btn {
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ink-soft);
+    font-family: var(--font-sans);
+    font-size: 0.79rem;
+    font-weight: 700;
+    padding: 0.28rem 0.55rem;
+    cursor: pointer;
+}
+
+.v-msg-filter-btn.is-active {
+    background: var(--surface);
+    color: var(--ink);
+    border-color: var(--rule-strong);
+    box-shadow: var(--shadow-card);
+}
+
+.v-msg-thread-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-shrink: 0;
+}
+
+.v-msg-action-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid var(--rule-strong);
+    background: var(--paper);
+    color: var(--ink-soft);
+    font-size: 0.88rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.v-msg-action-icon:hover {
+    border-color: var(--slate);
+    color: var(--ink);
+}
+
+.v-msg-action-icon.is-danger:hover {
+    border-color: #b42318;
+    color: #b42318;
+}

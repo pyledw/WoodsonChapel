@@ -99,6 +99,12 @@ function get_db(string $dbFile): PDO {
         if (!in_array('notif_prefs_json', $cols, true)) {
             $pdo->exec('ALTER TABLE users ADD COLUMN notif_prefs_json TEXT NOT NULL DEFAULT ""');
         }
+        if (!in_array('is_temp', $cols, true)) {
+            $pdo->exec('ALTER TABLE users ADD COLUMN is_temp INTEGER NOT NULL DEFAULT 0');
+        }
+        if (!in_array('visitor_id', $cols, true)) {
+            $pdo->exec('ALTER TABLE users ADD COLUMN visitor_id INTEGER NOT NULL DEFAULT 0');
+        }
         $pdo->exec('
             CREATE TABLE IF NOT EXISTS study_groups (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -202,6 +208,36 @@ function get_db(string $dbFile): PDO {
                 user_id INTEGER PRIMARY KEY,
                 last_read_id INTEGER NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL
+            )
+        ');
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS user_thread_states (
+                user_id INTEGER NOT NULL,
+                partner_id INTEGER NOT NULL,
+                state TEXT NOT NULL DEFAULT "active",
+                cleared_before_id INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (user_id, partner_id)
+            )
+        ');
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS visitor_group_chats (
+                visitor_id INTEGER PRIMARY KEY,
+                thread_id INTEGER NOT NULL UNIQUE,
+                visitor_user_id INTEGER NOT NULL DEFAULT 0,
+                title TEXT NOT NULL,
+                created_by_user_id INTEGER NOT NULL DEFAULT 0,
+                created_by_name TEXT NOT NULL DEFAULT "",
+                created_at TEXT NOT NULL
+            )
+        ');
+        $pdo->exec('
+            CREATE TABLE IF NOT EXISTS group_chat_reads (
+                thread_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                last_read_id INTEGER NOT NULL DEFAULT 0,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY (thread_id, user_id)
             )
         ');
         $pdo->exec('
@@ -433,7 +469,7 @@ function sync_user_notif_prefs_to_subs(PDO $pdo, int $userId, array $prefs): voi
 function current_user_row(PDO $pdo): ?array {
     $uid = (int)($_SESSION['study_user_id'] ?? 0);
     if ($uid <= 0) return null;
-    $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, is_greeter, notif_prefs_json, progress_json FROM users WHERE id = ? LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, is_greeter, is_temp, visitor_id, notif_prefs_json, progress_json FROM users WHERE id = ? LIMIT 1');
     $stmt->execute([$uid]);
     $row = $stmt->fetch();
     return $row ?: null;
@@ -446,9 +482,30 @@ function is_admin_row(?array $row): bool {
     return $u === 'pyledw' || $u === 'pyledw@gmail.com' || $e === 'pyledw@gmail.com' || (int)($row['is_admin'] ?? 0) === 1;
 }
 
-function is_greeter_row(?array $row): bool {
+function is_greeter_row(?array $row, ?PDO $pdo = null): bool {
     if ($row === null) return false;
-    return is_admin_row($row) || (int)($row['is_greeter'] ?? 0) === 1;
+    if (is_admin_row($row) || (int)($row['is_greeter'] ?? 0) === 1) {
+        return true;
+    }
+    if ($pdo === null) {
+        return false;
+    }
+    $uid = (int)($row['id'] ?? 0);
+    if ($uid <= 0) return false;
+    static $cache = [];
+    if (array_key_exists($uid, $cache)) {
+        return $cache[$uid];
+    }
+    $stmt = $pdo->prepare('
+        SELECT 1
+        FROM study_group_members m
+        INNER JOIN study_groups g ON g.id = m.group_id
+        WHERE m.user_id = ? AND lower(g.name) IN ("greeters", "greeter")
+        LIMIT 1
+    ');
+    $stmt->execute([$uid]);
+    $cache[$uid] = (bool)$stmt->fetchColumn();
+    return $cache[$uid];
 }
 
 function get_user_groups(PDO $pdo, int $userId): array {
@@ -476,8 +533,10 @@ function format_user_payload(array $row, ?PDO $pdo = null): array {
         'name' => (string)$row['display_name'],
         'picture' => '',
         'isAdmin' => is_admin_row($row),
-        'isGreeter' => is_greeter_row($row),
+        'isGreeter' => is_greeter_row($row, $pdo),
         'isExplicitGreeter' => (int)($row['is_greeter'] ?? 0) === 1,
+        'isTemp' => (int)($row['is_temp'] ?? 0) === 1,
+        'visitorId' => (int)($row['visitor_id'] ?? 0),
         'notifPrefs' => decode_notif_prefs((string)($row['notif_prefs_json'] ?? '')),
         'groups' => $groups,
     ];
@@ -938,7 +997,7 @@ if (strpos($action, 'admin_') === 0) {
                 'displayName' => (string)$u['display_name'],
                 'xp' => (int)$p['xp'],
                 'isAdmin' => is_admin_row($u),
-                'isGreeter' => is_greeter_row($u),
+                'isGreeter' => is_greeter_row($u, $pdo),
                 'isExplicitGreeter' => (int)($u['is_greeter'] ?? 0) === 1,
                 'groups' => get_user_groups($pdo, $uid),
             ];
@@ -1189,23 +1248,41 @@ if ($action === 'messages_list') {
         respond(['ok' => false, 'error' => 'Sign in to view your mailbox.'], 401);
     }
     $meId = (int)$meRow['id'];
-    $meIsGreeter = is_greeter_row($meRow);
+    $meIsGreeter = is_greeter_row($meRow, $pdo);
+
+    // Load per-user archive / delete conversation states
+    $stateStmt = $pdo->prepare('SELECT partner_id, state, cleared_before_id FROM user_thread_states WHERE user_id = ?');
+    $stateStmt->execute([$meId]);
+    $threadStatesMap = [];
+    $clearedMap = [];
+    foreach ($stateStmt->fetchAll() as $stRow) {
+        $pidKey = (int)$stRow['partner_id'];
+        $threadStatesMap[(string)$pidKey] = (string)$stRow['state'];
+        $clearedMap[$pidKey] = (int)$stRow['cleared_before_id'];
+    }
+
     $stmt = $pdo->prepare('
         SELECT id, sender_id, sender_name, subject, body, is_read, created_at
         FROM messages
         WHERE recipient_id = ?
         ORDER BY id DESC
-        LIMIT 100
+        LIMIT 150
     ');
     $stmt->execute([$meId]);
     $msgs = [];
     $unread = 0;
     foreach ($stmt->fetchAll() as $m) {
+        $mid = (int)$m['id'];
+        $sid = (int)$m['sender_id'];
+        if (isset($clearedMap[$sid]) && $mid <= $clearedMap[$sid]) {
+            continue;
+        }
+        $isArchived = ($threadStatesMap[(string)$sid] ?? 'active') === 'archived';
         $isRead = (int)$m['is_read'] === 1;
-        if (!$isRead) $unread++;
+        if (!$isRead && !$isArchived) $unread++;
         $msgs[] = [
-            'id' => (int)$m['id'],
-            'senderId' => (int)$m['sender_id'],
+            'id' => $mid,
+            'senderId' => $sid,
             'senderName' => (string)$m['sender_name'],
             'subject' => (string)$m['subject'],
             'body' => (string)$m['body'],
@@ -1219,19 +1296,24 @@ if ($action === 'messages_list') {
         $grStmt = $pdo->prepare('SELECT last_read_id FROM greeter_chat_reads WHERE user_id = ? LIMIT 1');
         $grStmt->execute([$meId]);
         $lastGreeterReadId = (int)($grStmt->fetch()['last_read_id'] ?? 0);
+        $greeterClearedBefore = $clearedMap[WOODSON_GREETERS_CHAT_ID] ?? 0;
+        $greeterArchived = ($threadStatesMap[(string)WOODSON_GREETERS_CHAT_ID] ?? 'active') === 'archived';
 
         $gmStmt = $pdo->prepare('
             SELECT id, sender_id, sender_name, subject, body, created_at
             FROM messages
             WHERE recipient_id = ? AND sender_id != ?
             ORDER BY id DESC
-            LIMIT 100
+            LIMIT 150
         ');
         $gmStmt->execute([WOODSON_GREETERS_CHAT_ID, $meId]);
         foreach ($gmStmt->fetchAll() as $gm) {
             $gmid = (int)$gm['id'];
+            if ($gmid <= $greeterClearedBefore) {
+                continue;
+            }
             $isRead = ($gmid <= $lastGreeterReadId);
-            if (!$isRead) $unread++;
+            if (!$isRead && !$greeterArchived) $unread++;
             $msgs[] = [
                 'id' => $gmid,
                 'senderId' => WOODSON_GREETERS_CHAT_ID,
@@ -1252,14 +1334,18 @@ if ($action === 'messages_list') {
         LEFT JOIN users u ON u.id = m.recipient_id
         WHERE m.sender_id = ? AND (m.recipient_id > 0 OR (? = 1 AND m.recipient_id = ?))
         ORDER BY m.id DESC
-        LIMIT 100
+        LIMIT 150
     ');
     $sentStmt->execute([$meId, $meIsGreeter ? 1 : 0, WOODSON_GREETERS_CHAT_ID]);
     $sentMsgs = [];
     foreach ($sentStmt->fetchAll() as $sm) {
+        $smid = (int)$sm['id'];
         $rid = (int)$sm['recipient_id'];
+        if (isset($clearedMap[$rid]) && $smid <= $clearedMap[$rid]) {
+            continue;
+        }
         $sentMsgs[] = [
-            'id' => (int)$sm['id'],
+            'id' => $smid,
             'recipientId' => $rid,
             'recipientName' => $rid === WOODSON_GREETERS_CHAT_ID
                 ? 'Greeters Team Chat'
@@ -1270,9 +1356,91 @@ if ($action === 'messages_list') {
         ];
     }
 
+    // Load accessible Visitor + Greeters Group Chats (thread_id <= -1001)
+    if ($meIsGreeter) {
+        $vgcRows = $pdo->query('SELECT * FROM visitor_group_chats ORDER BY created_at DESC')->fetchAll();
+    } else {
+        $vgcStmt = $pdo->prepare('SELECT * FROM visitor_group_chats WHERE visitor_user_id = ? ORDER BY created_at DESC');
+        $vgcStmt->execute([$meId]);
+        $vgcRows = $vgcStmt->fetchAll();
+    }
+    $groupThreadsMeta = [];
+    $gReadStmt = $pdo->prepare('SELECT last_read_id FROM group_chat_reads WHERE thread_id = ? AND user_id = ? LIMIT 1');
+    $gmGroupStmt = $pdo->prepare('
+        SELECT id, sender_id, sender_name, subject, body, created_at
+        FROM messages
+        WHERE recipient_id = ?
+        ORDER BY id DESC
+        LIMIT 150
+    ');
+    $gTypeStmt = $pdo->prepare('
+        SELECT u.display_name
+        FROM chat_typing ct
+        INNER JOIN users u ON u.id = ct.user_id
+        WHERE ct.partner_id = ? AND ct.user_id != ? AND ct.updated_at >= ?
+    ');
+    $groupTypingNamesMap = [];
+    $typingIds = [];
+
+    foreach ($vgcRows as $vgc) {
+        $tid = (int)$vgc['thread_id'];
+        $gTitle = (string)$vgc['title'];
+        $groupThreadsMeta[] = [
+            'threadId' => $tid,
+            'visitorId' => (int)$vgc['visitor_id'],
+            'visitorUserId' => (int)$vgc['visitor_user_id'],
+            'title' => $gTitle,
+        ];
+        $gReadStmt->execute([$tid, $meId]);
+        $lastGroupReadId = (int)($gReadStmt->fetch()['last_read_id'] ?? 0);
+        $gClearedBefore = $clearedMap[$tid] ?? 0;
+        $gArchived = ($threadStatesMap[(string)$tid] ?? 'active') === 'archived';
+
+        $gmGroupStmt->execute([$tid]);
+        foreach ($gmGroupStmt->fetchAll() as $gm) {
+            $gmid = (int)$gm['id'];
+            if ($gmid <= $gClearedBefore) continue;
+            $sid = (int)$gm['sender_id'];
+            if ($sid === $meId) {
+                $sentMsgs[] = [
+                    'id' => $gmid,
+                    'recipientId' => $tid,
+                    'recipientName' => $gTitle,
+                    'subject' => (string)$gm['subject'],
+                    'body' => (string)$gm['body'],
+                    'createdAt' => (string)$gm['created_at'],
+                ];
+            } else {
+                $isRead = ($gmid <= $lastGroupReadId);
+                if (!$isRead && !$gArchived) $unread++;
+                $msgs[] = [
+                    'id' => $gmid,
+                    'senderId' => $tid,
+                    'senderName' => $gTitle,
+                    'authorId' => $sid,
+                    'authorName' => (string)$gm['sender_name'],
+                    'subject' => (string)$gm['subject'],
+                    'body' => (string)$gm['body'],
+                    'isRead' => $isRead,
+                    'createdAt' => (string)$gm['created_at'],
+                ];
+            }
+        }
+
+        $gTypeStmt->execute([$tid, $meId, time() - 5]);
+        $tNames = array_map(fn($r) => (string)$r['display_name'], $gTypeStmt->fetchAll());
+        if ($tNames) {
+            $groupTypingNamesMap[(string)$tid] = $tNames;
+            $typingIds[] = $tid;
+        }
+    }
+
     $typingStmt = $pdo->prepare('SELECT user_id FROM chat_typing WHERE partner_id = ? AND updated_at >= ?');
     $typingStmt->execute([$meId, time() - 5]);
-    $typingIds = array_map(fn($r) => (int)$r['user_id'], $typingStmt->fetchAll());
+    $typingIds = array_values(array_unique(array_merge(
+        $typingIds,
+        array_map(fn($r) => (int)$r['user_id'], $typingStmt->fetchAll())
+    )));
 
     $greeterTypingNames = [];
     if ($meIsGreeter) {
@@ -1293,18 +1461,40 @@ if ($action === 'messages_list') {
     if ($meIsGreeter) {
         $users[] = ['id' => WOODSON_GREETERS_CHAT_ID, 'username' => 'greeters', 'name' => 'Greeters Team Chat'];
     }
-    foreach ($pdo->query('SELECT id, username, display_name, is_admin, is_greeter, email FROM users ORDER BY display_name ASC')->fetchAll() as $u) {
+    foreach ($pdo->query('SELECT id, username, display_name, is_admin, is_greeter, is_temp, email FROM users ORDER BY display_name ASC')->fetchAll() as $u) {
         if ((int)$u['id'] === $meId) continue;
+        // Hide other guests' temp accounts from non-greeters
+        if ((int)($u['is_temp'] ?? 0) === 1 && !$meIsGreeter) continue;
         $users[] = [
             'id' => (int)$u['id'],
             'username' => (string)$u['username'],
             'name' => (string)$u['display_name'],
-            'isGreeter' => is_greeter_row($u),
+            'isGreeter' => is_greeter_row($u, $pdo),
+            'isTemp' => (int)($u['is_temp'] ?? 0) === 1,
         ];
     }
+    // Only include archived state if there is actually a message visible for that partner
+    $visiblePartners = [];
+    foreach ($msgs as $mm) {
+        $visiblePartners[(string)$mm['senderId']] = true;
+    }
+    foreach ($sentMsgs as $smm) {
+        $visiblePartners[(string)$smm['recipientId']] = true;
+    }
+    $archivedCount = 0;
+    foreach ($threadStatesMap as $pk => $stVal) {
+        if ($stVal === 'archived' && isset($visiblePartners[$pk])) {
+            $archivedCount++;
+        }
+    }
+
     respond([
         'ok' => true,
         'unread' => $unread,
+        'archivedCount' => $archivedCount,
+        'threadStates' => $threadStatesMap,
+        'groupThreads' => $groupThreadsMeta,
+        'groupTypingNames' => $groupTypingNamesMap,
         'isGreeter' => $meIsGreeter,
         'messages' => $msgs,
         'sentMessages' => $sentMsgs,
@@ -1327,12 +1517,80 @@ if ($action === 'message_send') {
     $recipientId = (int)($input['recipient_id'] ?? 0);
     $subject = trim((string)($input['subject'] ?? 'Message'));
     $body = trim((string)($input['body'] ?? ''));
-    if (($recipientId <= 0 && $recipientId !== WOODSON_GREETERS_CHAT_ID) || $body === '' || strlen($body) > 1000) {
+    if (($recipientId <= 0 && $recipientId !== WOODSON_GREETERS_CHAT_ID && $recipientId > -1001) || $body === '' || strlen($body) > 1000) {
         respond(['ok' => false, 'error' => 'Please select a recipient and enter a message.'], 400);
     }
 
+    // Visitor + Greeters Group Chat (thread_id <= -1001)
+    if ($recipientId <= -1001) {
+        $vgcStmt = $pdo->prepare('SELECT * FROM visitor_group_chats WHERE thread_id = ? LIMIT 1');
+        $vgcStmt->execute([$recipientId]);
+        $vgc = $vgcStmt->fetch();
+        if (!$vgc) {
+            respond(['ok' => false, 'error' => 'Group chat not found.'], 404);
+        }
+        $meId = (int)$meRow['id'];
+        $meIsGreeter = is_greeter_row($meRow, $pdo);
+        $isVisitorMember = ((int)$vgc['visitor_user_id'] > 0 && (int)$vgc['visitor_user_id'] === $meId);
+        if (!$meIsGreeter && !$isVisitorMember) {
+            respond(['ok' => false, 'error' => 'You do not have access to this group chat.'], 403);
+        }
+        $senderName = (string)$meRow['display_name'];
+        $now = date('c');
+        $ins = $pdo->prepare('INSERT INTO messages (sender_id, sender_name, recipient_id, subject, body, is_read, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)');
+        $ins->execute([$meId, $senderName, $recipientId, (string)$vgc['title'], $body, $now]);
+        $msgId = (int)$pdo->lastInsertId();
+
+        $pdo->prepare('
+            INSERT INTO group_chat_reads (thread_id, user_id, last_read_id, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(thread_id, user_id) DO UPDATE SET
+                last_read_id = MAX(group_chat_reads.last_read_id, excluded.last_read_id),
+                updated_at = excluded.updated_at
+        ')->execute([$recipientId, $meId, $msgId, $now]);
+
+        $pdo->prepare('DELETE FROM chat_typing WHERE user_id = ? AND partner_id = ?')->execute([$meId, $recipientId]);
+
+        // Unarchive for sender
+        $pdo->prepare('
+            INSERT INTO user_thread_states (user_id, partner_id, state, cleared_before_id, updated_at)
+            VALUES (?, ?, "active", 0, ?)
+            ON CONFLICT(user_id, partner_id) DO UPDATE SET state = "active", updated_at = excluded.updated_at
+        ')->execute([$meId, $recipientId, $now]);
+
+        // Push to Greeters + Visitor's temp account (excluding sender)
+        $targetSubs = woodson_get_greeter_push_subs($pdo, $meId, 'greeter_chat_alerts');
+        $vUid = (int)$vgc['visitor_user_id'];
+        if ($vUid > 0 && $vUid !== $meId) {
+            $vsStmt = $pdo->prepare('SELECT * FROM push_subscriptions WHERE user_id = ? AND COALESCE(message_alerts, 1) = 1');
+            $vsStmt->execute([$vUid]);
+            $vSubs = $vsStmt->fetchAll();
+            $seenEndpoints = [];
+            foreach ($targetSubs as $ts) $seenEndpoints[(string)$ts['endpoint']] = true;
+            foreach ($vSubs as $vs) {
+                if (!isset($seenEndpoints[(string)$vs['endpoint']])) {
+                    $targetSubs[] = $vs;
+                }
+            }
+        }
+
+        if ($targetSubs) {
+            $preview = strlen($body) > 100 ? (substr($body, 0, 97) . '...') : $body;
+            woodson_send_push_batch(
+                $pdo,
+                $dataDir,
+                $targetSubs,
+                (string)$vgc['title'] . ' · ' . $senderName,
+                $preview,
+                '/study/?tab=mailbox&chat=' . $recipientId,
+                ['category' => 'greeters', 'partnerId' => $recipientId]
+            );
+        }
+        respond(['ok' => true, 'messageId' => $msgId, 'pushedDevices' => count($targetSubs)]);
+    }
+
     if ($recipientId === WOODSON_GREETERS_CHAT_ID) {
-        if (!is_greeter_row($meRow)) {
+        if (!is_greeter_row($meRow, $pdo)) {
             respond(['ok' => false, 'error' => 'Greeter permissions are required to post in Greeters Team Chat.'], 403);
         }
         $meId = (int)$meRow['id'];
@@ -1384,6 +1642,21 @@ if ($action === 'message_send') {
     if ($subs) {
         $preview = strlen($body) > 100 ? (substr($body, 0, 97) . '...') : $body;
         woodson_send_push_batch($pdo, $dataDir, $subs, 'Message from ' . $senderName, $preview, '/study/?tab=mailbox&chat=' . (int)$meRow['id']);
+    }
+
+    // Auto-unarchive this thread for sender when they reply
+    $pdo->prepare('
+        INSERT INTO user_thread_states (user_id, partner_id, state, cleared_before_id, updated_at)
+        VALUES (?, ?, "active", 0, ?)
+        ON CONFLICT(user_id, partner_id) DO UPDATE SET state = "active", updated_at = excluded.updated_at
+    ')->execute([(int)$meRow['id'], $recipientId, date('c')]);
+
+    // If recipient previously archived/deleted this conversation, restore to active so they see the new message
+    if ($recipientId > 0) {
+        $pdo->prepare('
+            UPDATE user_thread_states SET state = "active", updated_at = ?
+            WHERE user_id = ? AND partner_id = ?
+        ')->execute([date('c'), $recipientId, (int)$meRow['id']]);
     }
 
     // Clear sender's typing indicator once message is sent
@@ -1486,7 +1759,7 @@ if ($action === 'chat_typing') {
     $meRow = current_user_row($pdo);
     if (!$meRow) respond(['ok' => false, 'error' => 'Unauthorized.'], 401);
     $pid = (int)($input['partner_id'] ?? 0);
-    if ($pid > 0 || ($pid === WOODSON_GREETERS_CHAT_ID && is_greeter_row($meRow))) {
+    if ($pid > 0 || ($pid === WOODSON_GREETERS_CHAT_ID && is_greeter_row($meRow, $pdo)) || $pid <= -1001) {
         $stmt = $pdo->prepare('
             INSERT INTO chat_typing (user_id, partner_id, updated_at) VALUES (?, ?, ?)
             ON CONFLICT(user_id, partner_id) DO UPDATE SET updated_at = excluded.updated_at
@@ -1509,7 +1782,8 @@ if ($action === 'message_mark_read') {
         $mCheck = $pdo->prepare('SELECT recipient_id FROM messages WHERE id = ? LIMIT 1');
         $mCheck->execute([$mid]);
         $mRow = $mCheck->fetch();
-        if ($mRow && (int)$mRow['recipient_id'] === WOODSON_GREETERS_CHAT_ID && is_greeter_row($meRow)) {
+        $mRecId = $mRow ? (int)$mRow['recipient_id'] : 0;
+        if ($mRecId === WOODSON_GREETERS_CHAT_ID && is_greeter_row($meRow, $pdo)) {
             $pdo->prepare('
                 INSERT INTO greeter_chat_reads (user_id, last_read_id, updated_at)
                 VALUES (?, ?, ?)
@@ -1517,6 +1791,14 @@ if ($action === 'message_mark_read') {
                     last_read_id = MAX(greeter_chat_reads.last_read_id, excluded.last_read_id),
                     updated_at = excluded.updated_at
             ')->execute([$meId, $mid, date('c')]);
+        } elseif ($mRecId <= -1001) {
+            $pdo->prepare('
+                INSERT INTO group_chat_reads (thread_id, user_id, last_read_id, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(thread_id, user_id) DO UPDATE SET
+                    last_read_id = MAX(group_chat_reads.last_read_id, excluded.last_read_id),
+                    updated_at = excluded.updated_at
+            ')->execute([$mRecId, $meId, $mid, date('c')]);
         } else {
             $pdo->prepare('UPDATE messages SET is_read = 1 WHERE id = ? AND recipient_id = ?')->execute([$mid, $meId]);
         }
@@ -1534,6 +1816,93 @@ if ($action === 'message_delete') {
     $mid = (int)($input['message_id'] ?? 0);
     $pdo->prepare('DELETE FROM messages WHERE id = ? AND recipient_id = ?')->execute([$mid, (int)$meRow['id']]);
     respond(['ok' => true]);
+}
+
+if ($action === 'thread_archive') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
+    }
+    $pdo = get_db($dbFile);
+    $meRow = current_user_row($pdo);
+    if (!$meRow) respond(['ok' => false, 'error' => 'Unauthorized.'], 401);
+    $pid = (int)($input['partner_id'] ?? 0);
+    if ($pid === 0 && !isset($input['partner_id'])) {
+        respond(['ok' => false, 'error' => 'Missing conversation partner.'], 400);
+    }
+    $archived = !empty($input['archived']);
+    $newState = $archived ? 'archived' : 'active';
+    $meId = (int)$meRow['id'];
+    $now = date('c');
+
+    $pdo->prepare('
+        INSERT INTO user_thread_states (user_id, partner_id, state, cleared_before_id, updated_at)
+        VALUES (?, ?, ?, 0, ?)
+        ON CONFLICT(user_id, partner_id) DO UPDATE SET
+            state = excluded.state,
+            updated_at = excluded.updated_at
+    ')->execute([$meId, $pid, $newState, $now]);
+
+    respond(['ok' => true, 'partnerId' => $pid, 'state' => $newState]);
+}
+
+if ($action === 'thread_delete') {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
+    }
+    $pdo = get_db($dbFile);
+    $meRow = current_user_row($pdo);
+    if (!$meRow) respond(['ok' => false, 'error' => 'Unauthorized.'], 401);
+    if (!isset($input['partner_id'])) {
+        respond(['ok' => false, 'error' => 'Missing conversation partner.'], 400);
+    }
+    $pid = (int)$input['partner_id'];
+    $meId = (int)$meRow['id'];
+    $now = date('c');
+
+    // Find highest message id in this thread for this user so prior messages are cleared for this user only
+    if ($pid === WOODSON_GREETERS_CHAT_ID || $pid <= -1001) {
+        $maxStmt = $pdo->prepare('SELECT COALESCE(MAX(id), 0) AS mx FROM messages WHERE recipient_id = ?');
+        $maxStmt->execute([$pid]);
+    } else {
+        $maxStmt = $pdo->prepare('
+            SELECT COALESCE(MAX(id), 0) AS mx FROM messages
+            WHERE (sender_id = ? AND recipient_id = ?) OR (sender_id = ? AND recipient_id = ?)
+        ');
+        $maxStmt->execute([$pid, $meId, $meId, $pid]);
+    }
+    $maxId = (int)($maxStmt->fetch()['mx'] ?? 0);
+
+    $pdo->prepare('
+        INSERT INTO user_thread_states (user_id, partner_id, state, cleared_before_id, updated_at)
+        VALUES (?, ?, "deleted", ?, ?)
+        ON CONFLICT(user_id, partner_id) DO UPDATE SET
+            state = "deleted",
+            cleared_before_id = MAX(user_thread_states.cleared_before_id, excluded.cleared_before_id),
+            updated_at = excluded.updated_at
+    ')->execute([$meId, $pid, $maxId, $now]);
+
+    // Also mark any existing unread messages from this partner as read for this user
+    if ($pid === WOODSON_GREETERS_CHAT_ID && is_greeter_row($meRow, $pdo)) {
+        $pdo->prepare('
+            INSERT INTO greeter_chat_reads (user_id, last_read_id, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                last_read_id = MAX(greeter_chat_reads.last_read_id, excluded.last_read_id),
+                updated_at = excluded.updated_at
+        ')->execute([$meId, $maxId, $now]);
+    } elseif ($pid <= -1001) {
+        $pdo->prepare('
+            INSERT INTO group_chat_reads (thread_id, user_id, last_read_id, updated_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(thread_id, user_id) DO UPDATE SET
+                last_read_id = MAX(group_chat_reads.last_read_id, excluded.last_read_id),
+                updated_at = excluded.updated_at
+        ')->execute([$pid, $meId, $maxId, $now]);
+    } else {
+        $pdo->prepare('UPDATE messages SET is_read = 1 WHERE sender_id = ? AND recipient_id = ?')->execute([$pid, $meId]);
+    }
+
+    respond(['ok' => true, 'partnerId' => $pid, 'clearedBeforeId' => $maxId]);
 }
 
 // --- WEB PUSH ENDPOINTS (VAPID) ---

@@ -154,7 +154,7 @@ function woodson_get_greeters_roster(PDO $pdo): array {
     ')->fetchAll();
     $out = [];
     foreach ($rows as $u) {
-        if (!is_greeter_row($u)) continue;
+        if (!is_greeter_row($u, $pdo)) continue;
         $out[] = [
             'id' => (int)$u['id'],
             'username' => (string)$u['username'],
@@ -164,6 +164,85 @@ function woodson_get_greeters_roster(PDO $pdo): array {
         ];
     }
     return $out;
+}
+
+/**
+ * Find or create a background Temp Account for a visitor (tied to device session, email, or visitor_id).
+ */
+function woodson_ensure_visitor_temp_user(PDO $pdo, int $visitorId, string $fullName, string $email = '', ?array $currentSessionUser = null): ?array {
+    $cleanName = mb_substr(trim($fullName) !== '' ? trim($fullName) : 'Guest', 0, 40);
+    $cleanEmail = strtolower(trim($email));
+
+    // 1. Reuse if current session already has a temp account
+    if ($currentSessionUser && (int)($currentSessionUser['is_temp'] ?? 0) === 1) {
+        $uid = (int)$currentSessionUser['id'];
+        $pdo->prepare('
+            UPDATE users
+            SET visitor_id = ?, display_name = ?, email = CASE WHEN ? != "" THEN ? ELSE email END, updated_at = ?
+            WHERE id = ?
+        ')->execute([$visitorId, $cleanName, $cleanEmail, $cleanEmail, date('c'), $uid]);
+        $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, is_greeter, is_temp, visitor_id, notif_prefs_json, progress_json FROM users WHERE id = ? LIMIT 1');
+        $stmt->execute([$uid]);
+        return $stmt->fetch() ?: null;
+    }
+
+    // 2. Reuse if a temp account already exists for this visitor_id
+    $vStmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, is_greeter, is_temp, visitor_id, notif_prefs_json, progress_json FROM users WHERE visitor_id = ? LIMIT 1');
+    $vStmt->execute([$visitorId]);
+    $existingByVid = $vStmt->fetch();
+    if ($existingByVid) {
+        return $existingByVid;
+    }
+
+    // 3. Reuse if email matches an existing account (never hijack a permanent account silently!)
+    if ($cleanEmail !== '') {
+        $eStmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, is_greeter, is_temp, visitor_id, notif_prefs_json, progress_json FROM users WHERE email != "" AND lower(email) = lower(?) LIMIT 1');
+        $eStmt->execute([$cleanEmail]);
+        $existingByEmail = $eStmt->fetch();
+        if ($existingByEmail) {
+            if ((int)($existingByEmail['is_temp'] ?? 0) === 1) {
+                $pdo->prepare('UPDATE users SET visitor_id = ?, display_name = ?, updated_at = ? WHERE id = ?')
+                    ->execute([$visitorId, $cleanName, date('c'), (int)$existingByEmail['id']]);
+                $existingByEmail['visitor_id'] = $visitorId;
+                $existingByEmail['display_name'] = $cleanName;
+                return $existingByEmail;
+            }
+            // Permanent account exists with that email — link visitor group chat to it later without logging in
+            return null;
+        }
+    }
+
+    // 4. Create a brand-new temp account tied to this visitor
+    $slugBase = strtolower(preg_replace('/[^a-zA-Z0-9]+/', '', explode(' ', $cleanName)[0] ?? 'guest') ?? 'guest');
+    if (strlen($slugBase) < 2) $slugBase = 'guest';
+    $username = 'guest_' . substr($slugBase, 0, 10) . '_' . $visitorId;
+    $suffix = 0;
+    while (true) {
+        $cand = $suffix === 0 ? $username : ($username . '_' . $suffix);
+        $chk = $pdo->prepare('SELECT id FROM users WHERE lower(username) = lower(?) LIMIT 1');
+        $chk->execute([$cand]);
+        if (!$chk->fetch()) {
+            $username = substr($cand, 0, 24);
+            break;
+        }
+        $suffix++;
+    }
+
+    $now = date('c');
+    $randHash = hash_password_secure(bin2hex(random_bytes(24)));
+    $initProg = json_encode(default_progress(), JSON_UNESCAPED_UNICODE);
+    $initPrefs = json_encode(array_merge(default_notif_prefs(), ['daily' => false, 'service' => false, 'events' => true, 'messages' => true, 'pushWhenOpen' => true]), JSON_UNESCAPED_UNICODE);
+
+    $ins = $pdo->prepare('
+        INSERT INTO users (username, email, display_name, password_hash, is_admin, is_greeter, is_temp, visitor_id, notif_prefs_json, progress_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 0, 0, 1, ?, ?, ?, ?, ?)
+    ');
+    $ins->execute([$username, $cleanEmail, $cleanName, $randHash, $visitorId, $initPrefs, $initProg, $now, $now]);
+    $newUid = (int)$pdo->lastInsertId();
+
+    $fetch = $pdo->prepare('SELECT id, username, email, display_name, is_admin, is_greeter, is_temp, visitor_id, notif_prefs_json, progress_json FROM users WHERE id = ? LIMIT 1');
+    $fetch->execute([$newUid]);
+    return $fetch->fetch() ?: null;
 }
 
 function woodson_recalc_visitor_dates(PDO $pdo, int $visitorId): void {
@@ -338,10 +417,22 @@ function woodson_load_visitor_detail(PDO $pdo, int $visitorId, ?array $meRow = n
     $visitor = woodson_format_visitor_row($row, $today, $todaySet, null, $noteSummaries[$visitorId] ?? null);
     $visitor['visitedToday'] = isset($todaySet[$visitorId]);
 
+    $gcStmt = $pdo->prepare('SELECT thread_id, visitor_user_id, title, created_by_name, created_at FROM visitor_group_chats WHERE visitor_id = ? LIMIT 1');
+    $gcStmt->execute([$visitorId]);
+    $gcRow = $gcStmt->fetch();
+    $groupChat = $gcRow ? [
+        'threadId' => (int)$gcRow['thread_id'],
+        'visitorUserId' => (int)$gcRow['visitor_user_id'],
+        'title' => (string)$gcRow['title'],
+        'createdByName' => (string)$gcRow['created_by_name'],
+        'createdAt' => (string)$gcRow['created_at'],
+    ] : null;
+
     return [
         'visitor' => $visitor,
         'visits' => $visits,
         'notes' => $notes,
+        'groupChat' => $groupChat,
         'today' => $today,
     ];
 }
@@ -649,7 +740,7 @@ if ($action === 'visitor_card_submit') {
                 $subs,
                 '👋 New Visitor: ' . $fullName,
                 mb_substr($pushBody, 0, 220),
-                '/visitors?visitor=' . $visitorId,
+                '/greeters?visitor=' . $visitorId,
                 [
                     'category' => 'visitor_card',
                     'visitorId' => $visitorId,
@@ -664,12 +755,27 @@ if ($action === 'visitor_card_submit') {
         }
     }
 
+    // Create or reuse a background Temp Account for the submitting guest (never overwrites a permanent signed-in account)
+    $currentSessionUser = current_user_row($pdo);
+    $tempUserPayload = null;
+    if (!$currentSessionUser || (int)($currentSessionUser['is_temp'] ?? 0) === 1) {
+        $tempRow = woodson_ensure_visitor_temp_user($pdo, $visitorId, $fullName, $fields['email'], $currentSessionUser);
+        if ($tempRow) {
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_regenerate_id(true);
+            }
+            $_SESSION['study_user_id'] = (int)$tempRow['id'];
+            $tempUserPayload = format_user_payload($tempRow, $pdo);
+        }
+    }
+
     respond([
         'ok' => true,
         'submitted' => true,
         'visitorId' => $visitorId,
         'name' => $fullName,
         'pushedDevices' => $pushedCount,
+        'tempUser' => $tempUserPayload,
     ], 201);
 }
 
@@ -683,6 +789,7 @@ $greeterActions = [
     'visitor_update',
     'visitor_delete',
     'visitor_mark_visit',
+    'visitor_group_chat_create',
     'visitor_note_add',
     'visitor_note_edit',
     'visitor_note_delete',
@@ -697,7 +804,7 @@ if (in_array($action, $greeterActions, true)) {
     if (!$meRow) {
         respond(['ok' => false, 'error' => 'Please sign in with a Greeter account.'], 401);
     }
-    if (!is_greeter_row($meRow)) {
+    if (!is_greeter_row($meRow, $pdo)) {
         respond(['ok' => false, 'error' => 'Greeter permissions are required. Ask an administrator to convert your login to a Greeter.'], 403);
     }
 
@@ -1296,7 +1403,7 @@ if (in_array($action, $greeterActions, true)) {
                 $subs,
                 'Greeters · ' . $meName,
                 $preview,
-                '/visitors#chat',
+                '/greeters#chat',
                 ['category' => 'greeters', 'partnerId' => WOODSON_GREETERS_CHAT_ID]
             );
         }
@@ -1304,15 +1411,123 @@ if (in_array($action, $greeterActions, true)) {
         respond(['ok' => true, 'messageId' => $msgId, 'pushedDevices' => count($subs)]);
     }
 
-    // --- GET ?action=admin_greeters_list (Admin-only user roster inside /visitors) ---
+    // --- POST ?action=visitor_group_chat_create ---
+    // Creates a shared Group Chat with the visitor's temp account AND the entire Greeter team
+    if ($action === 'visitor_group_chat_create') {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            respond(['ok' => false, 'error' => 'Method not allowed.'], 405);
+        }
+        $vid = (int)($input['visitor_id'] ?? 0);
+        if ($vid <= 0) {
+            respond(['ok' => false, 'error' => 'Invalid visitor ID.'], 400);
+        }
+        $vStmt = $pdo->prepare('SELECT * FROM visitors WHERE id = ? LIMIT 1');
+        $vStmt->execute([$vid]);
+        $vRow = $vStmt->fetch();
+        if (!$vRow) {
+            respond(['ok' => false, 'error' => 'Visitor not found.'], 404);
+        }
+
+        $threadId = -(1000 + $vid);
+        $fullName = trim((string)$vRow['first_name'] . ' ' . (string)($vRow['last_name'] ?? ''));
+        $title = 'Welcome: ' . mb_substr($fullName !== '' ? $fullName : 'Guest', 0, 50);
+
+        $existingStmt = $pdo->prepare('SELECT * FROM visitor_group_chats WHERE visitor_id = ? LIMIT 1');
+        $existingStmt->execute([$vid]);
+        $gc = $existingStmt->fetch();
+
+        $created = false;
+        if (!$gc) {
+            $tempRow = woodson_ensure_visitor_temp_user($pdo, $vid, $fullName, (string)($vRow['email'] ?? ''), null);
+            $visitorUserId = $tempRow ? (int)$tempRow['id'] : 0;
+            // If visitor used a permanent account's email, attach that user ID cleanly
+            if ($visitorUserId === 0 && !empty($vRow['email'])) {
+                $eu = $pdo->prepare('SELECT id FROM users WHERE email != "" AND lower(email) = lower(?) LIMIT 1');
+                $eu->execute([(string)$vRow['email']]);
+                $euRow = $eu->fetch();
+                if ($euRow) $visitorUserId = (int)$euRow['id'];
+            }
+
+            $now = date('c');
+            $pdo->prepare('
+                INSERT INTO visitor_group_chats (visitor_id, thread_id, visitor_user_id, title, created_by_user_id, created_by_name, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            ')->execute([$vid, $threadId, $visitorUserId, $title, $meId, $meName, $now]);
+            $created = true;
+
+            $initialMsg = woodson_clean_text($input['initial_message'] ?? '', 1000);
+            if ($initialMsg === '') {
+                $initialMsg = 'Hi ' . (string)$vRow['first_name'] . '! Thank you for visiting Woodson Chapel — this is a group chat with our entire greeting team so we can all welcome you and answer any questions in one place.';
+            }
+
+            $pdo->prepare('
+                INSERT INTO messages (sender_id, sender_name, recipient_id, subject, body, is_read, created_at)
+                VALUES (?, ?, ?, ?, ?, 0, ?)
+            ')->execute([$meId, $meName, $threadId, $title, $initialMsg, $now]);
+            $msgId = (int)$pdo->lastInsertId();
+
+            $pdo->prepare('
+                INSERT INTO group_chat_reads (thread_id, user_id, last_read_id, updated_at)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(thread_id, user_id) DO UPDATE SET last_read_id = excluded.last_read_id, updated_at = excluded.updated_at
+            ')->execute([$threadId, $meId, $msgId, $now]);
+
+            // Push to both the visitor's temp account and all other Greeters
+            $targetSubs = woodson_get_greeter_push_subs($pdo, $meId, 'greeter_chat_alerts');
+            if ($visitorUserId > 0 && $visitorUserId !== $meId) {
+                $vsStmt = $pdo->prepare('SELECT * FROM push_subscriptions WHERE user_id = ? AND COALESCE(message_alerts, 1) = 1');
+                $vsStmt->execute([$visitorUserId]);
+                $seen = [];
+                foreach ($targetSubs as $ts) $seen[(string)$ts['endpoint']] = true;
+                foreach ($vsStmt->fetchAll() as $vs) {
+                    if (!isset($seen[(string)$vs['endpoint']])) $targetSubs[] = $vs;
+                }
+            }
+            if ($targetSubs) {
+                woodson_send_push_batch(
+                    $pdo,
+                    $dataDir,
+                    $targetSubs,
+                    $title,
+                    mb_substr($initialMsg, 0, 140),
+                    '/study/?tab=mailbox&chat=' . $threadId,
+                    ['category' => 'greeters', 'partnerId' => $threadId]
+                );
+            }
+
+            $gc = [
+                'visitor_id' => $vid,
+                'thread_id' => $threadId,
+                'visitor_user_id' => $visitorUserId,
+                'title' => $title,
+                'created_by_name' => $meName,
+                'created_at' => $now,
+            ];
+        }
+
+        respond([
+            'ok' => true,
+            'created' => $created,
+            'groupChat' => [
+                'threadId' => (int)$gc['thread_id'],
+                'visitorId' => (int)$gc['visitor_id'],
+                'visitorUserId' => (int)$gc['visitor_user_id'],
+                'title' => (string)$gc['title'],
+                'createdByName' => (string)$gc['created_by_name'],
+                'createdAt' => (string)$gc['created_at'],
+            ],
+        ]);
+    }
+
+    // --- GET ?action=admin_greeters_list (Admin-only user roster inside /greeters) ---
     if ($action === 'admin_greeters_list') {
         if (!is_admin_row($meRow)) {
             respond(['ok' => false, 'error' => 'Admin access required.'], 403);
         }
         $rows = $pdo->query('
-            SELECT id, username, email, display_name, is_admin, is_greeter, created_at
+            SELECT id, username, email, display_name, is_admin, is_greeter, is_temp, created_at
             FROM users
-            ORDER BY is_admin DESC, is_greeter DESC, display_name COLLATE NOCASE ASC
+            ORDER BY is_temp ASC, is_admin DESC, is_greeter DESC, display_name COLLATE NOCASE ASC
         ')->fetchAll();
         $users = [];
         foreach ($rows as $u) {
@@ -1322,8 +1537,9 @@ if (in_array($action, $greeterActions, true)) {
                 'email' => (string)($u['email'] ?? ''),
                 'displayName' => (string)$u['display_name'],
                 'isAdmin' => is_admin_row($u),
-                'isGreeter' => is_greeter_row($u),
+                'isGreeter' => is_greeter_row($u, $pdo),
                 'isExplicitGreeter' => (int)($u['is_greeter'] ?? 0) === 1,
+                'isTemp' => (int)($u['is_temp'] ?? 0) === 1,
                 'createdAt' => (string)$u['created_at'],
             ];
         }
