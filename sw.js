@@ -5,7 +5,7 @@
  * with cache fallback (including ignoreSearch for ?v= cache-busted assets) when offline.
  * Never caches /study/api.php.
  */
-const CACHE_NAME = 'woodson-pwa-v2026-12-22-12';
+const CACHE_NAME = 'woodson-pwa-v2026-12-22-13';
 const PRECACHE_URLS = [
     '/',
     '/index.php',
@@ -226,49 +226,89 @@ self.addEventListener('push', (event) => {
     const targetUrl = data.url || '/study/?tab=mailbox';
     const meta = classifyNotification(targetUrl, data.category, data.partnerId);
 
-    event.waitUntil(
-        clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
-            // Immediately notify any open tabs so Greeter screens refresh in real time (0ms latency)
-            windowClients.forEach((c) => {
-                try {
-                    c.postMessage({ type: 'WOODSON_PUSH_EVENT', payload: data, category: meta.category });
-                } catch (e) {}
-            });
-
-            const isUrgentVisitorCard = (meta.category === 'visitor_card' || data.urgent === true);
-            const allowWhenOpen = (data.allowWhenOpen === true);
-            if (!allowWhenOpen) {
-                const isGreeterTarget = targetUrl.includes('/greeters') || targetUrl.includes('/visitors');
-                const isActivelyViewing = windowClients.some((c) => {
-                    const vis = (c.visibilityState === 'visible' || c.focused);
-                    if (!vis) return false;
-                    if (isUrgentVisitorCard) {
-                        return c.url.includes('/greeters') || c.url.includes('/visitors');
-                    }
-                    return isGreeterTarget
-                        ? ((c.url.includes('/greeters') || c.url.includes('/visitors')) && c.url.includes('#chat'))
-                        : c.url.includes('/study');
+    event.waitUntil((async () => {
+        // Guard against ghost notifications when a guest/user session has expired or signed out
+        const isChatOrProtected = (
+            meta.category === 'message' ||
+            meta.category === 'greeters' ||
+            meta.category === 'visitor_card' ||
+            data.isTemp === true
+        );
+        if (isChatOrProtected) {
+            try {
+                const meRes = await fetch('/study/api.php?action=me', {
+                    credentials: 'same-origin',
+                    cache: 'no-store'
                 });
-                if (isActivelyViewing) return;
-            }
-
-            return self.registration.showNotification(data.title, {
-                body: data.body,
-                icon: data.icon || '/assets/img/pwa-192.png',
-                badge: data.badge || '/assets/img/logo-white.png',
-                tag: data.tag || meta.tag,
-                renotify: (isUrgentVisitorCard || meta.category === 'message' || meta.category === 'announcement' || meta.category === 'greeters'),
-                requireInteraction: isUrgentVisitorCard,
-                vibrate: isUrgentVisitorCard ? [200, 90, 200] : undefined,
-                data: {
-                    url: targetUrl,
-                    category: meta.category,
-                    partnerId: meta.partnerId,
-                    visitorId: data.visitorId || null
+                if (meRes.ok) {
+                    const meData = await meRes.json();
+                    if (meData && meData.ok && meData.authenticated === false) {
+                        // Session is no longer signed in — silently clean up orphaned subscription and suppress ghost notification
+                        try {
+                            const sub = await self.registration.pushManager.getSubscription();
+                            if (sub) {
+                                await fetch('/study/api.php?action=push_unsubscribe', {
+                                    method: 'POST',
+                                    credentials: 'same-origin',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ endpoint: sub.endpoint })
+                                }).catch(() => {});
+                                await sub.unsubscribe().catch(() => {});
+                            }
+                        } catch (_) {}
+                        return;
+                    }
                 }
+            } catch (_) {
+                // If offline/unreachable, fall through so legitimate notifications aren't lost
+            }
+        }
+
+        const windowClients = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+        // Immediately notify any open tabs so Greeter screens refresh in real time (0ms latency)
+        windowClients.forEach((c) => {
+            try {
+                c.postMessage({ type: 'WOODSON_PUSH_EVENT', payload: data, category: meta.category });
+            } catch (e) {}
+        });
+
+        const isUrgentVisitorCard = (meta.category === 'visitor_card' || data.urgent === true);
+        const allowWhenOpen = (data.allowWhenOpen === true);
+        if (!allowWhenOpen) {
+            const isGreeterTarget = targetUrl.includes('/greeters') || targetUrl.includes('/visitors');
+            const isMessagesTarget = targetUrl.includes('/messages.php');
+            const isActivelyViewing = windowClients.some((c) => {
+                const vis = (c.visibilityState === 'visible' || c.focused);
+                if (!vis) return false;
+                if (isUrgentVisitorCard) {
+                    return c.url.includes('/greeters') || c.url.includes('/visitors');
+                }
+                if (isMessagesTarget) {
+                    return c.url.includes('/messages.php');
+                }
+                return isGreeterTarget
+                    ? ((c.url.includes('/greeters') || c.url.includes('/visitors')) && c.url.includes('#chat'))
+                    : c.url.includes('/study');
             });
-        })
-    );
+            if (isActivelyViewing) return;
+        }
+
+        return self.registration.showNotification(data.title, {
+            body: data.body,
+            icon: data.icon || '/assets/img/pwa-192.png',
+            badge: data.badge || '/assets/img/logo-white.png',
+            tag: data.tag || meta.tag,
+            renotify: (isUrgentVisitorCard || meta.category === 'message' || meta.category === 'announcement' || meta.category === 'greeters'),
+            requireInteraction: isUrgentVisitorCard,
+            vibrate: isUrgentVisitorCard ? [200, 90, 200] : undefined,
+            data: {
+                url: targetUrl,
+                category: meta.category,
+                partnerId: meta.partnerId,
+                visitorId: data.visitorId || null
+            }
+        });
+    })());
 });
 
 self.addEventListener('notificationclick', (event) => {
