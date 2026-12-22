@@ -244,13 +244,67 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
                             <span>Sign In / Register</span>
                         </button>
                         <form id="profileDisplayNameForm" class="profile-name-form" hidden>
-                            <label for="profileDisplayNameInput" class="profile-name-label">Display Name (shown on leaderboard)</label>
+                            <label for="profileDisplayNameInput" class="profile-name-label">Display Name (shown on leaderboard &amp; messages)</label>
                             <div class="profile-name-row">
                                 <input type="text" id="profileDisplayNameInput" maxlength="40" required placeholder="Your display name">
                                 <button type="submit" class="btn-cta btn-cta-primary" id="profileSaveNameBtn">Save</button>
                             </div>
                             <p class="profile-name-status" id="profileNameStatus" hidden></p>
                         </form>
+                        <div class="profile-notif-box" id="profileNotifBox">
+                            <div class="reminder-head">
+                                <div>
+                                    <h3 class="reminder-title">&#128276; Push Notification Preferences</h3>
+                                    <p class="reminder-sub">Choose which alerts push to your device and whether they pop up while the app is open.</p>
+                                </div>
+                            </div>
+                            <div class="reminder-controls">
+                                <label class="reminder-time-wrap" for="reminderTimeInput">
+                                    <span>Daily Study Time</span>
+                                    <input type="time" id="reminderTimeInput" value="19:00">
+                                </label>
+                                <label class="reminder-check-row">
+                                    <input type="checkbox" id="reminderDailyCheck" checked>
+                                    <span>Daily Bible Study reminder</span>
+                                </label>
+                                <label class="reminder-check-row">
+                                    <input type="checkbox" id="reminderServiceCheck" checked>
+                                    <span>Service reminders (45 min before Sun 9am, Sun 5pm &amp; Wed 7pm)</span>
+                                </label>
+                                <label class="reminder-check-row">
+                                    <input type="checkbox" id="reminderEventCheck" checked>
+                                    <span>Church event &amp; group announcements</span>
+                                </label>
+                                <label class="reminder-check-row">
+                                    <input type="checkbox" id="reminderMessagesCheck" checked>
+                                    <span>Direct messages &amp; chat replies</span>
+                                </label>
+                                <div class="notif-greeter-group" id="profileGreeterNotifGroup" hidden>
+                                    <div class="notif-group-label">&#128075; Greeter Alerts</div>
+                                    <label class="reminder-check-row">
+                                        <input type="checkbox" id="reminderVisitorCardCheck" checked>
+                                        <span>New Visitor Connection Cards (instant alert)</span>
+                                    </label>
+                                    <label class="reminder-check-row">
+                                        <input type="checkbox" id="reminderGreeterChatCheck" checked>
+                                        <span>Greeters Team Chat messages</span>
+                                    </label>
+                                </div>
+                                <div class="notif-behavior-group">
+                                    <div class="notif-group-label">Delivery Behavior</div>
+                                    <label class="reminder-check-row">
+                                        <input type="checkbox" id="reminderWhenOpenCheck">
+                                        <span>Send push notifications even when the app is open</span>
+                                    </label>
+                                </div>
+                                <div class="reminder-btn-row">
+                                    <button type="button" class="btn-cta btn-cta-primary" id="reminderToggleBtn">Enable Push Notifications</button>
+                                    <button type="button" class="btn-cta btn-cta-secondary" id="reminderTestBtn" hidden>Send Test Push</button>
+                                </div>
+                            </div>
+                            <p class="reminder-status" id="reminderStatusText">Push notifications are currently off.</p>
+                            <p class="profile-name-status" id="profileNotifSaveStatus" hidden></p>
+                        </div>
                         <button type="button" class="btn-cta btn-cta-secondary" id="profileSignOutBtn" hidden>
                             Sign Out
                         </button>
@@ -313,38 +367,6 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
                     </div>
                 </div>
 
-                <div class="section-label" style="margin-top:1.25rem;">Push Notifications &amp; Reminders</div>
-                <div class="reminder-card" id="studyReminderCard">
-                    <div class="reminder-head">
-                        <div>
-                            <h3 class="reminder-title">&#128276; True Push Notifications</h3>
-                            <p class="reminder-sub">Receive background push alerts on your device even when the app is closed.</p>
-                        </div>
-                    </div>
-                    <div class="reminder-controls">
-                        <label class="reminder-time-wrap" for="reminderTimeInput">
-                            <span>Daily Study Time</span>
-                            <input type="time" id="reminderTimeInput" value="19:00">
-                        </label>
-                        <label class="reminder-check-row">
-                            <input type="checkbox" id="reminderDailyCheck" checked>
-                            <span>Daily Bible Study reminder</span>
-                        </label>
-                        <label class="reminder-check-row">
-                            <input type="checkbox" id="reminderServiceCheck" checked>
-                            <span>Service reminders (45 min before Sun 9am, Sun 5pm &amp; Wed 7pm)</span>
-                        </label>
-                        <label class="reminder-check-row">
-                            <input type="checkbox" id="reminderEventCheck" checked>
-                            <span>Church event &amp; group announcements</span>
-                        </label>
-                        <div class="reminder-btn-row">
-                            <button type="button" class="btn-cta btn-cta-primary" id="reminderToggleBtn">Enable Push Notifications</button>
-                            <button type="button" class="btn-cta btn-cta-secondary" id="reminderTestBtn" hidden>Send Test Push</button>
-                        </div>
-                    </div>
-                    <p class="reminder-status" id="reminderStatusText">Push notifications are currently off.</p>
-                </div>
             </section>
 
             <!-- TAB 6: ADMIN (ONLY VISIBLE TO ADMINS) -->

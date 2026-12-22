@@ -4500,3 +4500,89 @@ body[data-theme="vespers"] .w-chat-win-head {
         z-index: 1020;
     }
 }
+
+
+/* Global Profile & Push Notification Preferences Modal */
+.w-prof-group {
+    margin-top: 0.95rem;
+    padding: 0.78rem 0.9rem;
+    background: var(--paper-alt);
+    border: 1px solid var(--rule);
+    border-radius: var(--radius-md);
+}
+
+.w-prof-group[hidden] {
+    display: none;
+}
+
+.w-prof-section-label {
+    font-size: 0.76rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--slate);
+    margin-bottom: 0.55rem;
+}
+
+.w-prof-checks {
+    display: grid;
+    gap: 0.52rem;
+}
+
+.w-prof-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    font-size: 0.91rem;
+    color: var(--ink);
+    cursor: pointer;
+    line-height: 1.35;
+}
+
+.w-prof-check input[type="checkbox"] {
+    width: auto !important;
+    margin-top: 0.18rem;
+    accent-color: var(--clay);
+    flex-shrink: 0;
+}
+
+.w-prof-time-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding-left: 1.55rem;
+    font-size: 0.85rem;
+    color: var(--ink-soft);
+}
+
+.w-prof-time-row input[type="time"] {
+    width: auto !important;
+    font-family: var(--font-sans);
+    font-size: 0.88rem;
+    font-weight: 600;
+    padding: 0.3rem 0.55rem;
+    border: 1px solid var(--rule-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--ink);
+}
+
+.w-prof-status {
+    margin: 0.85rem 0 0;
+    padding: 0.52rem 0.78rem;
+    border-radius: var(--radius-sm);
+    background: var(--cedar-tint);
+    color: var(--cedar);
+    font-size: 0.87rem;
+    font-weight: 600;
+}
+
+.w-prof-status.is-error {
+    background: var(--clay-tint);
+    color: var(--clay-dark);
+}
+
+.w-prof-status[hidden] {
+    display: none;
+}

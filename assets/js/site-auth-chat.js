@@ -141,10 +141,6 @@
                     menuPushBtn.hidden = true;
                     apiPost('push_subscribe', {
                         subscription: sub.toJSON(),
-                        reminder_enabled: true,
-                        reminder_time: '19:00',
-                        service_reminders: true,
-                        event_reminders: true,
                         tz_offset_min: new Date().getTimezoneOffset()
                     }).catch(() => {});
                 } else {
@@ -170,10 +166,6 @@
         });
         await apiPost('push_subscribe', {
             subscription: sub.toJSON(),
-            reminder_enabled: true,
-            reminder_time: '19:00',
-            service_reminders: true,
-            event_reminders: true,
             tz_offset_min: new Date().getTimezoneOffset()
         });
         const menuPushBtn = document.getElementById('wMenuPushBtn');
@@ -482,6 +474,14 @@
             });
         }
 
+        document.getElementById('wMenuProfileBtn')?.addEventListener('click', () => {
+            if (accMenu) accMenu.hidden = true;
+            openProfileModal();
+        });
+        document.getElementById('wMobileProfileBtn')?.addEventListener('click', () => {
+            closeMobileNavDrawer();
+            openProfileModal();
+        });
         document.getElementById('wMenuOpenChatBtn')?.addEventListener('click', () => {
             if (accMenu) accMenu.hidden = true;
             openChat();
@@ -509,6 +509,150 @@
             closeMobileNavDrawer();
             signOut();
         });
+    }
+
+    function openProfileModal() {
+        if (!authUser) {
+            openAuthModal('login');
+            return;
+        }
+        const modal = document.getElementById('wProfileModal');
+        if (!modal) return;
+
+        const isGreeter = !!(authUser.isGreeter || authUser.isAdmin);
+        const prefs = authUser.notifPrefs || {};
+        const nameInp = document.getElementById('wProfDisplayName');
+        const dailyChk = document.getElementById('wProfNotifDaily');
+        const timeInp = document.getElementById('wProfNotifTime');
+        const svcChk = document.getElementById('wProfNotifService');
+        const evtChk = document.getElementById('wProfNotifEvents');
+        const msgChk = document.getElementById('wProfNotifMessages');
+        const gGroup = document.getElementById('wProfGreeterGroup');
+        const vCardChk = document.getElementById('wProfNotifVisitorCards');
+        const gChatChk = document.getElementById('wProfNotifGreeterChat');
+        const openChk = document.getElementById('wProfNotifWhenOpen');
+        const statusEl = document.getElementById('wProfileStatus');
+        const enablePushBtn = document.getElementById('wProfEnablePushBtn');
+
+        if (nameInp) nameInp.value = authUser.name || '';
+        if (dailyChk) dailyChk.checked = prefs.daily !== false;
+        if (timeInp) timeInp.value = prefs.time || '19:00';
+        if (svcChk) svcChk.checked = prefs.service !== false;
+        if (evtChk) evtChk.checked = prefs.events !== false;
+        if (msgChk) msgChk.checked = prefs.messages !== false;
+        if (gGroup) gGroup.hidden = !isGreeter;
+        if (vCardChk) vCardChk.checked = prefs.visitorCards !== false;
+        if (gChatChk) gChatChk.checked = prefs.greeterChat !== false;
+        if (openChk) openChk.checked = !!prefs.pushWhenOpen;
+        if (statusEl) statusEl.hidden = true;
+
+        if (enablePushBtn) {
+            const supported = ('Notification' in window) && ('serviceWorker' in navigator) && ('PushManager' in window);
+            if (!supported || Notification.permission === 'denied') {
+                enablePushBtn.hidden = true;
+            } else {
+                navigator.serviceWorker.ready
+                    .then((reg) => reg.pushManager.getSubscription())
+                    .then((sub) => { enablePushBtn.hidden = !!(sub && Notification.permission === 'granted'); })
+                    .catch(() => { enablePushBtn.hidden = true; });
+            }
+        }
+
+        modal.hidden = false;
+        setTimeout(() => nameInp?.focus(), 40);
+    }
+
+    function closeProfileModal() {
+        const modal = document.getElementById('wProfileModal');
+        if (modal) modal.hidden = true;
+    }
+
+    function initProfileModalUI() {
+        const modal = document.getElementById('wProfileModal');
+        const form = document.getElementById('wProfileForm');
+        const statusEl = document.getElementById('wProfileStatus');
+        const saveBtn = document.getElementById('wProfileSaveBtn');
+        const pushBtn = document.getElementById('wProfEnablePushBtn');
+
+        document.getElementById('wProfileModalCloseBtn')?.addEventListener('click', closeProfileModal);
+        document.getElementById('wProfileCancelBtn')?.addEventListener('click', closeProfileModal);
+        if (modal) {
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) closeProfileModal();
+            });
+        }
+
+        if (pushBtn) {
+            pushBtn.addEventListener('click', async () => {
+                pushBtn.disabled = true;
+                try {
+                    await enablePushNotifications();
+                    pushBtn.hidden = true;
+                    if (statusEl) {
+                        statusEl.textContent = isEs ? 'Push activado en este dispositivo.' : 'Push notifications enabled on this device!';
+                        statusEl.classList.remove('is-error');
+                        statusEl.hidden = false;
+                    }
+                } catch (err) {
+                    if (statusEl) {
+                        statusEl.textContent = (err && err.message) || 'Could not enable push notifications.';
+                        statusEl.classList.add('is-error');
+                        statusEl.hidden = false;
+                    }
+                } finally {
+                    pushBtn.disabled = false;
+                }
+            });
+        }
+
+        if (form) {
+            form.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                if (!authUser) return;
+                const displayName = (document.getElementById('wProfDisplayName')?.value || '').trim();
+                if (!displayName) return;
+
+                const notifPrefs = {
+                    daily: !!document.getElementById('wProfNotifDaily')?.checked,
+                    time: document.getElementById('wProfNotifTime')?.value || '19:00',
+                    service: !!document.getElementById('wProfNotifService')?.checked,
+                    events: !!document.getElementById('wProfNotifEvents')?.checked,
+                    messages: !!document.getElementById('wProfNotifMessages')?.checked,
+                    visitorCards: !!document.getElementById('wProfNotifVisitorCards')?.checked,
+                    greeterChat: !!document.getElementById('wProfNotifGreeterChat')?.checked,
+                    pushWhenOpen: !!document.getElementById('wProfNotifWhenOpen')?.checked
+                };
+
+                if (saveBtn) saveBtn.disabled = true;
+                try {
+                    const out = await apiPost('update_profile', {
+                        display_name: displayName,
+                        notif_prefs: notifPrefs
+                    });
+                    if (out && out.ok && out.user) {
+                        applyGlobalAuthState(out.user, true);
+                        if (statusEl) {
+                            statusEl.textContent = isEs ? 'Perfil y preferencias guardados.' : 'Profile & notification preferences saved!';
+                            statusEl.classList.remove('is-error');
+                            statusEl.hidden = false;
+                        }
+                        setTimeout(closeProfileModal, 700);
+                    } else if (statusEl) {
+                        statusEl.textContent = (out && out.error) || 'Could not save profile changes.';
+                        statusEl.classList.add('is-error');
+                        statusEl.hidden = false;
+                    }
+                } catch (_) {
+                    if (statusEl) {
+                        statusEl.textContent = 'Network error — please try again.';
+                        statusEl.classList.add('is-error');
+                        statusEl.hidden = false;
+                    }
+                } finally {
+                    if (saveBtn) saveBtn.disabled = false;
+                }
+            });
+        }
     }
 
     function closeMobileNavDrawer() {
@@ -1151,6 +1295,8 @@
         setUser: (user) => applyGlobalAuthState(user, true),
         openAuthModal,
         closeAuthModal,
+        openProfileModal,
+        closeProfileModal,
         signOut,
         openChat,
         closeChat: () => setChatWindowOpen(false),
@@ -1164,6 +1310,7 @@
 
     document.addEventListener('DOMContentLoaded', async () => {
         initAuthUI();
+        initProfileModalUI();
         initChatDockUI();
 
         try {

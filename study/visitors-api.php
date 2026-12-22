@@ -123,22 +123,25 @@ function woodson_clean_enum($val, array $allowed, string $default): string {
     return in_array($s, $allowed, true) ? $s : $default;
 }
 
-function woodson_get_greeter_push_subs(PDO $pdo, int $excludeUserId = 0): array {
-    $stmt = $pdo->prepare('
+function woodson_get_greeter_push_subs(PDO $pdo, int $excludeUserId = 0, string $prefCol = 'greeter_chat_alerts'): array {
+    $allowedCols = ['greeter_chat_alerts', 'visitor_card_alerts', 'message_alerts', 'event_reminders'];
+    $col = in_array($prefCol, $allowedCols, true) ? $prefCol : 'greeter_chat_alerts';
+    $stmt = $pdo->prepare("
         SELECT DISTINCT ps.*
         FROM push_subscriptions ps
         INNER JOIN users u ON u.id = ps.user_id
         LEFT JOIN study_group_members sgm ON sgm.user_id = u.id
         LEFT JOIN study_groups sg ON sg.id = sgm.group_id
         WHERE u.id != ?
+          AND COALESCE(ps.$col, 1) = 1
           AND (
               u.is_greeter = 1
               OR u.is_admin = 1
-              OR lower(u.username) IN ("pyledw", "pyledw@gmail.com")
-              OR lower(u.email) = "pyledw@gmail.com"
-              OR lower(COALESCE(sg.name, "")) IN ("greeters", "greeter")
+              OR lower(u.username) IN (\"pyledw\", \"pyledw@gmail.com\")
+              OR lower(u.email) = \"pyledw@gmail.com\"
+              OR lower(COALESCE(sg.name, \"\")) IN (\"greeters\", \"greeter\")
           )
-    ');
+    ");
     $stmt->execute([$excludeUserId]);
     return $stmt->fetchAll();
 }
@@ -626,7 +629,7 @@ if ($action === 'visitor_card_submit') {
 
     // Immediately dispatch high-priority Web Push to every subscribed Greeter & Admin device
     $pushedCount = 0;
-    $subs = woodson_get_greeter_push_subs($pdo, 0);
+    $subs = woodson_get_greeter_push_subs($pdo, 0, 'visitor_card_alerts');
     if ($subs) {
         $pushSummaryBits = [woodson_guest_type_label($fields['guest_type']), woodson_service_slot_label($serviceSlot)];
         if ($fields['spouse_partner_name'] !== '') {
@@ -1284,7 +1287,7 @@ if (in_array($action, $greeterActions, true)) {
         $pdo->prepare('DELETE FROM chat_typing WHERE user_id = ? AND partner_id = ?')
             ->execute([$meId, WOODSON_GREETERS_CHAT_ID]);
 
-        $subs = woodson_get_greeter_push_subs($pdo, $meId);
+        $subs = woodson_get_greeter_push_subs($pdo, $meId, 'greeter_chat_alerts');
         if ($subs) {
             $preview = mb_strlen($body) > 100 ? (mb_substr($body, 0, 97) . '...') : $body;
             woodson_send_push_batch(

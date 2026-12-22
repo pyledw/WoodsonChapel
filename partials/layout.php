@@ -204,6 +204,9 @@ function woodson_render_header(string $activePage = 'home', string $pageTitle = 
                             <span class="w-account-role-pill" id="wMenuRoleBadge">Member</span>
                         </div>
                         <div class="w-account-popover-links">
+                            <button type="button" class="w-account-menu-item" id="wMenuProfileBtn">
+                                <span>&#9881;&#65039; <?= w_t('Profile & Notifications', 'Perfil y Notificaciones') ?></span>
+                            </button>
                             <button type="button" class="w-account-menu-item" id="wMenuOpenChatBtn">
                                 <span>&#128172; <?= w_t('Messages', 'Mensajes') ?></span>
                                 <span class="w-menu-unread-pill" id="wMenuMsgBadge" hidden>0</span>
@@ -262,6 +265,9 @@ function woodson_render_header(string $activePage = 'home', string $pageTitle = 
                             <button type="button" class="btn btn-primary btn-sm" id="wMobileOpenChatBtn">
                                 &#128172; <?= w_t('Messages', 'Mensajes') ?>
                                 <span class="w-menu-unread-pill" id="wMobileMsgBadge" hidden style="margin-left:0.25rem;">0</span>
+                            </button>
+                            <button type="button" class="btn btn-outline btn-sm" id="wMobileProfileBtn">
+                                &#9881;&#65039; <?= w_t('Profile & Alerts', 'Perfil y Alertas') ?>
                             </button>
                             <a class="btn btn-outline btn-sm" href="<?= $bp ?>visitors.php" id="wMobileGreeterLink" hidden>
                                 &#128075; <?= w_t('Greeter Portal', 'Portal Recepción') ?>
@@ -500,6 +506,84 @@ function woodson_render_footer(string $basePath = '', string $extraScriptsHtml =
                     </button>
                 </form>
             </div>
+        </div>
+    </div>
+
+    <!-- Global Profile & Notification Preferences Modal (Available on Every Page) -->
+    <div class="v-modal-backdrop" id="wProfileModal" hidden role="dialog" aria-modal="true" aria-labelledby="wProfileModalTitle">
+        <div class="v-modal-card v-modal-md">
+            <div class="v-modal-head">
+                <div>
+                    <span class="eyebrow" style="margin-bottom:0.15rem;"><?= w_t('Account Settings', 'Configuración de Cuenta') ?></span>
+                    <h2 id="wProfileModalTitle" style="font-size:1.38rem; margin:0;"><?= w_t('Profile & Push Notifications', 'Perfil y Notificaciones') ?></h2>
+                </div>
+                <button type="button" class="v-modal-close" id="wProfileModalCloseBtn" aria-label="<?= w_t('Close', 'Cerrar') ?>">&times;</button>
+            </div>
+            <form id="wProfileForm" class="v-modal-body">
+                <div class="form-field" style="margin-bottom:1rem;">
+                    <label for="wProfDisplayName"><?= w_t('Display Name (shown in chat, notes & leaderboard)', 'Nombre Visible (en chat, notas y tabla)') ?></label>
+                    <input type="text" id="wProfDisplayName" maxlength="40" required placeholder="<?= w_t('Your name', 'Su nombre') ?>">
+                </div>
+
+                <div class="w-prof-section-label"><?= w_t('Which Notifications Should Push to You?', '¿Qué Notificaciones Desea Recibir?') ?></div>
+                <div class="w-prof-checks">
+                    <label class="w-prof-check">
+                        <input type="checkbox" id="wProfNotifDaily" checked>
+                        <span><?= w_t('Daily Bible Study reminder', 'Recordatorio diario de Estudio Bíblico') ?></span>
+                    </label>
+                    <div class="w-prof-time-row">
+                        <label for="wProfNotifTime"><?= w_t('Daily Study Time', 'Hora de Estudio Diario') ?></label>
+                        <input type="time" id="wProfNotifTime" value="19:00">
+                    </div>
+                    <label class="w-prof-check">
+                        <input type="checkbox" id="wProfNotifService" checked>
+                        <span><?= w_t('Service reminders (45 min before Sun 9am, Sun 5pm & Wed 7pm)', 'Recordatorios de servicios (45 min antes)') ?></span>
+                    </label>
+                    <label class="w-prof-check">
+                        <input type="checkbox" id="wProfNotifEvents" checked>
+                        <span><?= w_t('Church event & group announcements', 'Eventos y anuncios de la iglesia') ?></span>
+                    </label>
+                    <label class="w-prof-check">
+                        <input type="checkbox" id="wProfNotifMessages" checked>
+                        <span><?= w_t('Direct messages & chat replies', 'Mensajes directos y respuestas de chat') ?></span>
+                    </label>
+                </div>
+
+                <!-- Greeter-Only Preferences (only rendered/shown when signed in as a Greeter or Admin) -->
+                <div class="w-prof-group" id="wProfGreeterGroup" hidden>
+                    <div class="w-prof-section-label">&#128075; <?= w_t('Greeter Notifications', 'Notificaciones de Recepción') ?></div>
+                    <div class="w-prof-checks">
+                        <label class="w-prof-check">
+                            <input type="checkbox" id="wProfNotifVisitorCards" checked>
+                            <span><?= w_t('New Visitor Connection Cards (instant alert)', 'Nuevas Tarjetas de Visitante (alerta inmediata)') ?></span>
+                        </label>
+                        <label class="w-prof-check">
+                            <input type="checkbox" id="wProfNotifGreeterChat" checked>
+                            <span><?= w_t('Greeters Team Chat messages', 'Mensajes del Chat de Recepción') ?></span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="w-prof-group">
+                    <div class="w-prof-section-label"><?= w_t('Delivery Behavior', 'Comportamiento de Entrega') ?></div>
+                    <div class="w-prof-checks">
+                        <label class="w-prof-check">
+                            <input type="checkbox" id="wProfNotifWhenOpen">
+                            <span><?= w_t('Send push notifications even when the app is open', 'Enviar notificaciones incluso cuando la app esté abierta') ?></span>
+                        </label>
+                    </div>
+                </div>
+
+                <p class="w-prof-status" id="wProfileStatus" hidden></p>
+
+                <div class="v-modal-foot" style="justify-content:space-between; flex-wrap:wrap;">
+                    <button type="button" class="btn btn-outline btn-sm" id="wProfEnablePushBtn" hidden>&#128276; <?= w_t('Enable Push on This Device', 'Activar Push en Este Dispositivo') ?></button>
+                    <div style="display:flex; gap:0.55rem; margin-left:auto;">
+                        <button type="button" class="btn btn-outline" id="wProfileCancelBtn"><?= w_t('Cancel', 'Cancelar') ?></button>
+                        <button type="submit" class="btn btn-primary" id="wProfileSaveBtn"><?= w_t('Save Changes', 'Guardar Cambios') ?></button>
+                    </div>
+                </div>
+            </form>
         </div>
     </div>
 

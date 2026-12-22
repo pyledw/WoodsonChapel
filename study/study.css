@@ -3420,3 +3420,34 @@ html, body {
 .header-mail-badge[hidden] {
     display: none;
 }
+
+
+/* Consolidated Profile Notification Preferences */
+.profile-notif-box {
+    margin-top: 0.75rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--rule);
+}
+
+.notif-greeter-group,
+.notif-behavior-group {
+    margin-top: 0.35rem;
+    padding: 0.65rem 0.75rem;
+    border-radius: 10px;
+    background: var(--bg-app);
+    border: 1px solid var(--rule);
+    display: grid;
+    gap: 0.45rem;
+}
+
+.notif-greeter-group[hidden] {
+    display: none;
+}
+
+.notif-group-label {
+    font-size: 0.74rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--navy);
+}

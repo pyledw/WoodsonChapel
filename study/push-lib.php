@@ -60,14 +60,13 @@ function woodson_send_push_batch(PDO $pdo, string $dataDir, array $subRows, stri
     ];
 
     $webPush = new \Minishlink\WebPush\WebPush($auth, $defaultOptions);
-    $payloadData = array_merge([
+    $basePayloadData = array_merge([
         'title' => $title,
         'body' => $body,
         'url' => $url,
         'icon' => '/assets/img/pwa-192.png',
         'badge' => '/assets/img/logo-white.png',
     ], $extra);
-    $payload = json_encode($payloadData, JSON_UNESCAPED_UNICODE);
 
     $queued = 0;
     foreach ($subRows as $row) {
@@ -75,6 +74,11 @@ function woodson_send_push_batch(PDO $pdo, string $dataDir, array $subRows, stri
             continue;
         }
         try {
+            $perRowPayload = $basePayloadData;
+            if (!array_key_exists('allowWhenOpen', $perRowPayload)) {
+                $perRowPayload['allowWhenOpen'] = !empty($row['push_when_open']);
+            }
+            $payload = json_encode($perRowPayload, JSON_UNESCAPED_UNICODE);
             $subscription = \Minishlink\WebPush\Subscription::create([
                 'endpoint' => (string)$row['endpoint'],
                 'publicKey' => (string)$row['p256dh'],

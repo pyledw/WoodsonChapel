@@ -1215,6 +1215,13 @@
         if (nameInput && authUser && document.activeElement !== nameInput) {
             nameInput.value = authUser.name || '';
         }
+        var greeterNotifGroup = document.getElementById('profileGreeterNotifGroup');
+        if (greeterNotifGroup) {
+            greeterNotifGroup.hidden = !(authUser && (authUser.isGreeter || authUser.isAdmin));
+        }
+        if (authUser && authUser.notifPrefs && typeof applyReminderPrefsToUI === 'function') {
+            applyReminderPrefsToUI(authUser.notifPrefs);
+        }
 
         document.getElementById('statXp').textContent = String(progress.xp);
         document.getElementById('statAccuracy').textContent = acc + '%';
@@ -2636,12 +2643,57 @@
     function loadReminderConfig() {
         try {
             var raw = localStorage.getItem(STORAGE_REMINDER);
-            if (!raw) return { enabled: false, time: '19:00', lastNotifiedDate: '' };
+            var defaults = {
+                enabled: false,
+                time: '19:00',
+                daily: true,
+                service: true,
+                events: true,
+                messages: true,
+                greeterChat: true,
+                visitorCards: true,
+                pushWhenOpen: false,
+                lastNotifiedDate: ''
+            };
+            if (!raw) return defaults;
             var parsed = JSON.parse(raw);
-            return Object.assign({ enabled: false, time: '19:00', lastNotifiedDate: '' }, parsed || {});
+            return Object.assign(defaults, parsed || {});
         } catch (e) {
-            return { enabled: false, time: '19:00', lastNotifiedDate: '' };
+            return {
+                enabled: false,
+                time: '19:00',
+                daily: true,
+                service: true,
+                events: true,
+                messages: true,
+                greeterChat: true,
+                visitorCards: true,
+                pushWhenOpen: false,
+                lastNotifiedDate: ''
+            };
         }
+    }
+
+    function applyReminderPrefsToUI(prefs) {
+        if (!prefs || typeof prefs !== 'object') return;
+        var timeInput = document.getElementById('reminderTimeInput');
+        var dailyChk = document.getElementById('reminderDailyCheck');
+        var svcChk = document.getElementById('reminderServiceCheck');
+        var evtChk = document.getElementById('reminderEventCheck');
+        var msgChk = document.getElementById('reminderMessagesCheck');
+        var vCardChk = document.getElementById('reminderVisitorCardCheck');
+        var gChatChk = document.getElementById('reminderGreeterChatCheck');
+        var openChk = document.getElementById('reminderWhenOpenCheck');
+        if (timeInput && prefs.time) timeInput.value = prefs.time;
+        if (dailyChk && 'daily' in prefs) dailyChk.checked = !!prefs.daily;
+        if (svcChk && 'service' in prefs) svcChk.checked = !!prefs.service;
+        if (evtChk && 'events' in prefs) evtChk.checked = !!prefs.events;
+        if (msgChk && 'messages' in prefs) msgChk.checked = !!prefs.messages;
+        if (vCardChk && 'visitorCards' in prefs) vCardChk.checked = !!prefs.visitorCards;
+        if (gChatChk && 'greeterChat' in prefs) gChatChk.checked = !!prefs.greeterChat;
+        if (openChk && 'pushWhenOpen' in prefs) openChk.checked = !!prefs.pushWhenOpen;
+        var c = loadReminderConfig();
+        saveReminderConfig(Object.assign(c, prefs));
     }
 
     function saveReminderConfig(cfg) {
@@ -2698,41 +2750,90 @@
         var dailyChk = document.getElementById('reminderDailyCheck');
         var svcChk = document.getElementById('reminderServiceCheck');
         var evtChk = document.getElementById('reminderEventCheck');
+        var msgChk = document.getElementById('reminderMessagesCheck');
+        var vCardChk = document.getElementById('reminderVisitorCardCheck');
+        var gChatChk = document.getElementById('reminderGreeterChatCheck');
+        var openChk = document.getElementById('reminderWhenOpenCheck');
         var toggleBtn = document.getElementById('reminderToggleBtn');
         var testBtn = document.getElementById('reminderTestBtn');
         var statusEl = document.getElementById('reminderStatusText');
+        var saveStatusEl = document.getElementById('profileNotifSaveStatus');
         if (!timeInput || !toggleBtn || !statusEl) return;
 
         var supported = ('Notification' in window) && ('serviceWorker' in navigator) && ('PushManager' in window);
         var cfg = loadReminderConfig();
-        timeInput.value = cfg.time || '19:00';
-        if (dailyChk) dailyChk.checked = cfg.daily !== false;
-        if (svcChk) svcChk.checked = cfg.service !== false;
-        if (evtChk) evtChk.checked = cfg.events !== false;
+        applyReminderPrefsToUI(cfg);
 
         var activeSubscription = null;
 
-        function syncSubscriptionPrefs() {
-            if (!activeSubscription) return Promise.resolve();
+        function readCurrentPrefs() {
+            return {
+                time: timeInput.value || '19:00',
+                daily: dailyChk ? dailyChk.checked : true,
+                service: svcChk ? svcChk.checked : true,
+                events: evtChk ? evtChk.checked : true,
+                messages: msgChk ? msgChk.checked : true,
+                visitorCards: vCardChk ? vCardChk.checked : true,
+                greeterChat: gChatChk ? gChatChk.checked : true,
+                pushWhenOpen: openChk ? openChk.checked : false
+            };
+        }
+
+        function flashSavedNotice(text) {
+            if (!saveStatusEl) return;
+            saveStatusEl.textContent = text;
+            saveStatusEl.hidden = false;
+            setTimeout(function () {
+                if (saveStatusEl.textContent === text) saveStatusEl.hidden = true;
+            }, 2600);
+        }
+
+        function syncSubscriptionPrefs(saveToAccount) {
+            var prefs = readCurrentPrefs();
             var c = loadReminderConfig();
-            c.time = timeInput.value || '19:00';
-            c.daily = dailyChk ? dailyChk.checked : true;
-            c.service = svcChk ? svcChk.checked : true;
-            c.events = evtChk ? evtChk.checked : true;
-            saveReminderConfig(c);
-            return fetch('api.php?action=push_subscribe', {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    subscription: activeSubscription.toJSON(),
-                    reminder_enabled: c.daily,
-                    reminder_time: c.time,
-                    service_reminders: c.service,
-                    event_reminders: c.events,
-                    tz_offset_min: new Date().getTimezoneOffset()
-                })
-            }).then(function (r) { return r.json(); }).catch(function () {});
+            saveReminderConfig(Object.assign(c, prefs));
+
+            var tasks = [];
+            if (saveToAccount && authUser) {
+                tasks.push(
+                    fetch('api.php?action=update_profile', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ notif_prefs: prefs })
+                    })
+                    .then(function (r) { return r.json(); })
+                    .then(function (res) {
+                        if (res && res.ok && res.user) {
+                            authUser = res.user;
+                            flashSavedNotice('Notification preferences saved.');
+                        }
+                    })
+                    .catch(function () {})
+                );
+            }
+            if (activeSubscription) {
+                tasks.push(
+                    fetch('api.php?action=push_subscribe', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            subscription: activeSubscription.toJSON(),
+                            reminder_enabled: prefs.daily,
+                            reminder_time: prefs.time,
+                            service_reminders: prefs.service,
+                            event_reminders: prefs.events,
+                            message_alerts: prefs.messages,
+                            greeter_chat_alerts: prefs.greeterChat,
+                            visitor_card_alerts: prefs.visitorCards,
+                            push_when_open: prefs.pushWhenOpen,
+                            tz_offset_min: new Date().getTimezoneOffset()
+                        })
+                    }).then(function (r) { return r.json(); }).catch(function () {})
+                );
+            }
+            return Promise.all(tasks);
         }
 
         function renderReminderUI() {
@@ -2755,12 +2856,13 @@
                 toggleBtn.textContent = 'Disable Push';
                 toggleBtn.className = 'btn-cta btn-cta-secondary';
                 if (testBtn) testBtn.hidden = false;
-                statusEl.textContent = 'Push active — daily study at ' + formatReminderTime(timeInput.value) + (svcChk && svcChk.checked ? ' + service reminders.' : '.');
+                var whenOpenText = (openChk && openChk.checked) ? ' · pushes while open' : ' · muted while open';
+                statusEl.textContent = 'Push active — daily study at ' + formatReminderTime(timeInput.value) + whenOpenText + '.';
             } else {
                 toggleBtn.textContent = 'Enable Push Notifications';
                 toggleBtn.className = 'btn-cta btn-cta-primary';
                 if (testBtn) testBtn.hidden = true;
-                statusEl.textContent = 'Push notifications are currently off.';
+                statusEl.textContent = 'Push notifications are currently off on this device.';
             }
         }
 
@@ -2769,7 +2871,7 @@
                 return reg.pushManager.getSubscription();
             }).then(function (sub) {
                 activeSubscription = sub || null;
-                if (activeSubscription) syncSubscriptionPrefs();
+                if (activeSubscription) syncSubscriptionPrefs(false);
                 renderReminderUI();
             }).catch(function () {
                 renderReminderUI();
@@ -2778,12 +2880,10 @@
             renderReminderUI();
         }
 
-        [timeInput, dailyChk, svcChk, evtChk].forEach(function (el) {
+        [timeInput, dailyChk, svcChk, evtChk, msgChk, vCardChk, gChatChk, openChk].forEach(function (el) {
             if (!el) return;
             el.addEventListener('change', function () {
-                if (activeSubscription) {
-                    syncSubscriptionPrefs().then(renderReminderUI);
-                }
+                syncSubscriptionPrefs(true).then(renderReminderUI);
             });
         });
 

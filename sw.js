@@ -5,7 +5,7 @@
  * with cache fallback (including ignoreSearch for ?v= cache-busted assets) when offline.
  * Never caches /study/api.php.
  */
-const CACHE_NAME = 'woodson-pwa-v2026-12-19-3';
+const CACHE_NAME = 'woodson-pwa-v2026-12-22-1';
 const PRECACHE_URLS = [
     '/',
     '/index.php',
@@ -235,11 +235,15 @@ self.addEventListener('push', (event) => {
             });
 
             const isUrgentVisitorCard = (meta.category === 'visitor_card' || data.urgent === true);
-            if (!isUrgentVisitorCard) {
+            const allowWhenOpen = (data.allowWhenOpen === true);
+            if (!allowWhenOpen) {
                 const isGreeterTarget = targetUrl.includes('/visitors');
                 const isActivelyViewing = windowClients.some((c) => {
                     const vis = (c.visibilityState === 'visible' || c.focused);
                     if (!vis) return false;
+                    if (isUrgentVisitorCard) {
+                        return c.url.includes('/visitors');
+                    }
                     return isGreeterTarget ? (c.url.includes('/visitors') && c.url.includes('#chat')) : c.url.includes('/study');
                 });
                 if (isActivelyViewing) return;

@@ -96,6 +96,9 @@ function get_db(string $dbFile): PDO {
         if (!in_array('is_greeter', $cols, true)) {
             $pdo->exec('ALTER TABLE users ADD COLUMN is_greeter INTEGER NOT NULL DEFAULT 0');
         }
+        if (!in_array('notif_prefs_json', $cols, true)) {
+            $pdo->exec('ALTER TABLE users ADD COLUMN notif_prefs_json TEXT NOT NULL DEFAULT ""');
+        }
         $pdo->exec('
             CREATE TABLE IF NOT EXISTS study_groups (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -122,12 +125,29 @@ function get_db(string $dbFile): PDO {
                 reminder_time TEXT NOT NULL DEFAULT "19:00",
                 service_reminders INTEGER NOT NULL DEFAULT 1,
                 event_reminders INTEGER NOT NULL DEFAULT 1,
+                message_alerts INTEGER NOT NULL DEFAULT 1,
+                greeter_chat_alerts INTEGER NOT NULL DEFAULT 1,
+                visitor_card_alerts INTEGER NOT NULL DEFAULT 1,
+                push_when_open INTEGER NOT NULL DEFAULT 0,
                 tz_offset_min INTEGER NOT NULL DEFAULT 360,
                 last_study_date TEXT NOT NULL DEFAULT "",
                 last_service_key TEXT NOT NULL DEFAULT "",
                 updated_at TEXT NOT NULL
             )
         ');
+        $psCols = array_map(fn($c) => (string)$c['name'], $pdo->query('PRAGMA table_info(push_subscriptions)')->fetchAll());
+        if (!in_array('message_alerts', $psCols, true)) {
+            $pdo->exec('ALTER TABLE push_subscriptions ADD COLUMN message_alerts INTEGER NOT NULL DEFAULT 1');
+        }
+        if (!in_array('greeter_chat_alerts', $psCols, true)) {
+            $pdo->exec('ALTER TABLE push_subscriptions ADD COLUMN greeter_chat_alerts INTEGER NOT NULL DEFAULT 1');
+        }
+        if (!in_array('visitor_card_alerts', $psCols, true)) {
+            $pdo->exec('ALTER TABLE push_subscriptions ADD COLUMN visitor_card_alerts INTEGER NOT NULL DEFAULT 1');
+        }
+        if (!in_array('push_when_open', $psCols, true)) {
+            $pdo->exec('ALTER TABLE push_subscriptions ADD COLUMN push_when_open INTEGER NOT NULL DEFAULT 0');
+        }
         $pdo->exec('
             CREATE TABLE IF NOT EXISTS messages (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -343,10 +363,77 @@ function merge_progress(array $existing, array $incoming): array {
     ];
 }
 
+function default_notif_prefs(): array {
+    return [
+        'daily' => true,
+        'time' => '19:00',
+        'service' => true,
+        'events' => true,
+        'messages' => true,
+        'greeterChat' => true,
+        'visitorCards' => true,
+        'pushWhenOpen' => false,
+    ];
+}
+
+function sanitize_notif_prefs($raw, ?array $base = null): array {
+    $b = $base ?: default_notif_prefs();
+    if (!is_array($raw)) return $b;
+    $time = (string)($raw['time'] ?? $b['time']);
+    if (!preg_match('/^\d{2}:\d{2}$/', $time)) {
+        $time = $b['time'];
+    }
+    return [
+        'daily' => array_key_exists('daily', $raw) ? !empty($raw['daily']) : (bool)$b['daily'],
+        'time' => $time,
+        'service' => array_key_exists('service', $raw) ? !empty($raw['service']) : (bool)$b['service'],
+        'events' => array_key_exists('events', $raw) ? !empty($raw['events']) : (bool)$b['events'],
+        'messages' => array_key_exists('messages', $raw) ? !empty($raw['messages']) : (bool)$b['messages'],
+        'greeterChat' => array_key_exists('greeterChat', $raw) ? !empty($raw['greeterChat']) : (bool)$b['greeterChat'],
+        'visitorCards' => array_key_exists('visitorCards', $raw) ? !empty($raw['visitorCards']) : (bool)$b['visitorCards'],
+        'pushWhenOpen' => array_key_exists('pushWhenOpen', $raw) ? !empty($raw['pushWhenOpen']) : (bool)$b['pushWhenOpen'],
+    ];
+}
+
+function decode_notif_prefs(?string $json): array {
+    $base = default_notif_prefs();
+    if (!$json) return $base;
+    $decoded = json_decode($json, true);
+    if (!is_array($decoded)) return $base;
+    return sanitize_notif_prefs($decoded, $base);
+}
+
+function sync_user_notif_prefs_to_subs(PDO $pdo, int $userId, array $prefs): void {
+    $pdo->prepare('
+        UPDATE push_subscriptions
+        SET reminder_enabled = ?,
+            reminder_time = ?,
+            service_reminders = ?,
+            event_reminders = ?,
+            message_alerts = ?,
+            greeter_chat_alerts = ?,
+            visitor_card_alerts = ?,
+            push_when_open = ?,
+            updated_at = ?
+        WHERE user_id = ?
+    ')->execute([
+        !empty($prefs['daily']) ? 1 : 0,
+        (string)($prefs['time'] ?: '19:00'),
+        !empty($prefs['service']) ? 1 : 0,
+        !empty($prefs['events']) ? 1 : 0,
+        !empty($prefs['messages']) ? 1 : 0,
+        !empty($prefs['greeterChat']) ? 1 : 0,
+        !empty($prefs['visitorCards']) ? 1 : 0,
+        !empty($prefs['pushWhenOpen']) ? 1 : 0,
+        date('c'),
+        $userId,
+    ]);
+}
+
 function current_user_row(PDO $pdo): ?array {
     $uid = (int)($_SESSION['study_user_id'] ?? 0);
     if ($uid <= 0) return null;
-    $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, is_greeter, progress_json FROM users WHERE id = ? LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, is_greeter, notif_prefs_json, progress_json FROM users WHERE id = ? LIMIT 1');
     $stmt->execute([$uid]);
     $row = $stmt->fetch();
     return $row ?: null;
@@ -391,6 +478,7 @@ function format_user_payload(array $row, ?PDO $pdo = null): array {
         'isAdmin' => is_admin_row($row),
         'isGreeter' => is_greeter_row($row),
         'isExplicitGreeter' => (int)($row['is_greeter'] ?? 0) === 1,
+        'notifPrefs' => decode_notif_prefs((string)($row['notif_prefs_json'] ?? '')),
         'groups' => $groups,
     ];
 }
@@ -514,7 +602,7 @@ if ($action === 'login') {
 
     $pdo = get_db($dbFile);
     enforce_rate_limit($pdo, 'login:' . client_ip(), 12, 300);
-    $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, is_greeter, password_hash, progress_json FROM users WHERE username = ? OR (email != "" AND lower(email) = lower(?)) LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, is_greeter, notif_prefs_json, password_hash, progress_json FROM users WHERE username = ? OR (email != "" AND lower(email) = lower(?)) LIMIT 1');
     $stmt->execute([$identifier, $identifier]);
     $row = $stmt->fetch();
 
@@ -573,7 +661,7 @@ if ($action === 'google_login') {
     $chosenUsername = trim((string)($input['chosen_username'] ?? ''));
 
     $pdo = get_db($dbFile);
-    $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, is_greeter, progress_json FROM users WHERE (email != "" AND lower(email) = lower(?)) OR lower(username) = lower(?) OR lower(username) = lower(?) LIMIT 1');
+    $stmt = $pdo->prepare('SELECT id, username, email, display_name, is_admin, is_greeter, notif_prefs_json, progress_json FROM users WHERE (email != "" AND lower(email) = lower(?)) OR lower(username) = lower(?) OR lower(username) = lower(?) LIMIT 1');
     $stmt->execute([$email, $email, $baseUser]);
     $row = $stmt->fetch();
 
@@ -666,18 +754,35 @@ if ($action === 'update_profile') {
     if (!$row) {
         respond(['ok' => false, 'error' => 'Sign in to update your profile.'], 401);
     }
-    $displayName = trim((string)($input['display_name'] ?? ''));
-    $displayName = trim(preg_replace('/\s+/', ' ', $displayName));
-    if (strlen($displayName) < 1 || strlen($displayName) > 40) {
-        respond(['ok' => false, 'error' => 'Display name must be between 1 and 40 characters.'], 400);
+    $uid = (int)$row['id'];
+    $displayName = (string)$row['display_name'];
+    if (array_key_exists('display_name', $input)) {
+        $candidate = trim((string)$input['display_name']);
+        $candidate = trim(preg_replace('/\s+/', ' ', $candidate));
+        if (strlen($candidate) < 1 || strlen($candidate) > 40) {
+            respond(['ok' => false, 'error' => 'Display name must be between 1 and 40 characters.'], 400);
+        }
+        $displayName = $candidate;
     }
+
+    $currentPrefs = decode_notif_prefs((string)($row['notif_prefs_json'] ?? ''));
+    $hasPrefsUpdate = isset($input['notif_prefs']) && is_array($input['notif_prefs']);
+    $newPrefs = $hasPrefsUpdate ? sanitize_notif_prefs($input['notif_prefs'], $currentPrefs) : $currentPrefs;
+    $prefsJson = json_encode($newPrefs, JSON_UNESCAPED_UNICODE);
+
     $now = date('c');
-    $stmt = $pdo->prepare('UPDATE users SET display_name = ?, updated_at = ? WHERE id = ?');
-    $stmt->execute([$displayName, $now, (int)$row['id']]);
+    $stmt = $pdo->prepare('UPDATE users SET display_name = ?, notif_prefs_json = ?, updated_at = ? WHERE id = ?');
+    $stmt->execute([$displayName, $prefsJson, $now, $uid]);
     $row['display_name'] = $displayName;
+    $row['notif_prefs_json'] = $prefsJson;
+
+    if ($hasPrefsUpdate) {
+        sync_user_notif_prefs_to_subs($pdo, $uid, $newPrefs);
+    }
+
     respond([
         'ok' => true,
-        'user' => format_user_payload($row),
+        'user' => format_user_payload($row, $pdo),
     ]);
 }
 
@@ -1008,13 +1113,13 @@ if (strpos($action, 'admin_') === 0) {
                 SELECT ps.*
                 FROM push_subscriptions ps
                 INNER JOIN study_group_members m ON m.user_id = ps.user_id
-                WHERE m.group_id = ?
+                WHERE m.group_id = ? AND ps.event_reminders = 1
             ');
             $stmt->execute([$gid]);
             $subs = $stmt->fetchAll();
         } else {
             $recipientIds = array_map(fn($r) => (int)$r['id'], $pdo->query('SELECT id FROM users')->fetchAll());
-            $subs = $pdo->query('SELECT * FROM push_subscriptions')->fetchAll();
+            $subs = $pdo->query('SELECT * FROM push_subscriptions WHERE event_reminders = 1')->fetchAll();
         }
 
         $msgIns = $pdo->prepare('INSERT INTO messages (sender_id, sender_name, recipient_id, subject, body, is_read, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)');
@@ -1247,7 +1352,7 @@ if ($action === 'message_send') {
 
         $pdo->prepare('DELETE FROM chat_typing WHERE user_id = ? AND partner_id = ?')->execute([$meId, WOODSON_GREETERS_CHAT_ID]);
 
-        $subs = woodson_get_greeter_push_subs($pdo, $meId);
+        $subs = woodson_get_greeter_push_subs($pdo, $meId, 'greeter_chat_alerts');
         if ($subs) {
             $preview = strlen($body) > 100 ? (substr($body, 0, 97) . '...') : $body;
             woodson_send_push_batch(
@@ -1272,8 +1377,8 @@ if ($action === 'message_send') {
     $ins = $pdo->prepare('INSERT INTO messages (sender_id, sender_name, recipient_id, subject, body, is_read, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)');
     $ins->execute([(int)$meRow['id'], $senderName, $recipientId, substr($subject ?: 'Message', 0, 100), $body, date('c')]);
 
-    // Push notification to all of the recipient's subscribed devices
-    $pStmt = $pdo->prepare('SELECT * FROM push_subscriptions WHERE user_id = ?');
+    // Push notification to all of the recipient's subscribed devices that allow message alerts
+    $pStmt = $pdo->prepare('SELECT * FROM push_subscriptions WHERE user_id = ? AND message_alerts = 1');
     $pStmt->execute([$recipientId]);
     $subs = $pStmt->fetchAll();
     if ($subs) {
@@ -1453,15 +1558,29 @@ if ($action === 'push_subscribe') {
     $endpoint = (string)$sub['endpoint'];
     $p256dh = (string)$sub['keys']['p256dh'];
     $auth = (string)$sub['keys']['auth'];
-    $remEnabled = !empty($input['reminder_enabled']) ? 1 : 0;
-    $remTime = preg_match('/^\d{2}:\d{2}$/', (string)($input['reminder_time'] ?? '')) ? (string)$input['reminder_time'] : '19:00';
-    $svcRem = !empty($input['service_reminders']) ? 1 : 0;
-    $evtRem = !empty($input['event_reminders']) ? 1 : 0;
+
+    // Default to user's saved profile notification prefs when individual flags are omitted
+    $basePrefs = default_notif_prefs();
+    if ($uid > 0) {
+        $uRow = current_user_row($pdo);
+        if ($uRow) {
+            $basePrefs = decode_notif_prefs((string)($uRow['notif_prefs_json'] ?? ''));
+        }
+    }
+
+    $remEnabled = array_key_exists('reminder_enabled', $input) ? (!empty($input['reminder_enabled']) ? 1 : 0) : ($basePrefs['daily'] ? 1 : 0);
+    $remTime = preg_match('/^\d{2}:\d{2}$/', (string)($input['reminder_time'] ?? '')) ? (string)$input['reminder_time'] : $basePrefs['time'];
+    $svcRem = array_key_exists('service_reminders', $input) ? (!empty($input['service_reminders']) ? 1 : 0) : ($basePrefs['service'] ? 1 : 0);
+    $evtRem = array_key_exists('event_reminders', $input) ? (!empty($input['event_reminders']) ? 1 : 0) : ($basePrefs['events'] ? 1 : 0);
+    $msgAlerts = array_key_exists('message_alerts', $input) ? (!empty($input['message_alerts']) ? 1 : 0) : ($basePrefs['messages'] ? 1 : 0);
+    $grChatAlerts = array_key_exists('greeter_chat_alerts', $input) ? (!empty($input['greeter_chat_alerts']) ? 1 : 0) : ($basePrefs['greeterChat'] ? 1 : 0);
+    $vCardAlerts = array_key_exists('visitor_card_alerts', $input) ? (!empty($input['visitor_card_alerts']) ? 1 : 0) : ($basePrefs['visitorCards'] ? 1 : 0);
+    $pushWhenOpen = array_key_exists('push_when_open', $input) ? (!empty($input['push_when_open']) ? 1 : 0) : ($basePrefs['pushWhenOpen'] ? 1 : 0);
     $tzOff = (int)($input['tz_offset_min'] ?? 360);
 
     $stmt = $pdo->prepare('
-        INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, reminder_enabled, reminder_time, service_reminders, event_reminders, tz_offset_min, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, reminder_enabled, reminder_time, service_reminders, event_reminders, message_alerts, greeter_chat_alerts, visitor_card_alerts, push_when_open, tz_offset_min, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(endpoint) DO UPDATE SET
             user_id = CASE WHEN excluded.user_id > 0 THEN excluded.user_id ELSE push_subscriptions.user_id END,
             p256dh = excluded.p256dh,
@@ -1470,10 +1589,14 @@ if ($action === 'push_subscribe') {
             reminder_time = excluded.reminder_time,
             service_reminders = excluded.service_reminders,
             event_reminders = excluded.event_reminders,
+            message_alerts = excluded.message_alerts,
+            greeter_chat_alerts = excluded.greeter_chat_alerts,
+            visitor_card_alerts = excluded.visitor_card_alerts,
+            push_when_open = excluded.push_when_open,
             tz_offset_min = excluded.tz_offset_min,
             updated_at = excluded.updated_at
     ');
-    $stmt->execute([$uid, $endpoint, $p256dh, $auth, $remEnabled, $remTime, $svcRem, $evtRem, $tzOff, date('c')]);
+    $stmt->execute([$uid, $endpoint, $p256dh, $auth, $remEnabled, $remTime, $svcRem, $evtRem, $msgAlerts, $grChatAlerts, $vCardAlerts, $pushWhenOpen, $tzOff, date('c')]);
     respond(['ok' => true]);
 }
 

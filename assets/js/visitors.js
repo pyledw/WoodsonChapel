@@ -632,10 +632,6 @@
                 if (banner) banner.hidden = true;
                 apiPost('push_subscribe', {
                     subscription: sub.toJSON(),
-                    reminder_enabled: true,
-                    reminder_time: '19:00',
-                    service_reminders: true,
-                    event_reminders: true,
                     tz_offset_min: new Date().getTimezoneOffset()
                 }).catch(() => {});
             } else {
@@ -671,10 +667,6 @@
             });
             await apiPost('push_subscribe', {
                 subscription: sub.toJSON(),
-                reminder_enabled: true,
-                reminder_time: '19:00',
-                service_reminders: true,
-                event_reminders: true,
                 tz_offset_min: new Date().getTimezoneOffset()
             });
             if (btn) btn.hidden = true;

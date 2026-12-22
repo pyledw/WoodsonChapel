@@ -154,13 +154,13 @@ if ($hasSched) {
                 SELECT ps.*
                 FROM push_subscriptions ps
                 INNER JOIN study_group_members m ON m.user_id = ps.user_id
-                WHERE m.group_id = ?
+                WHERE m.group_id = ? AND COALESCE(ps.event_reminders, 1) = 1
             ');
             $sStmt->execute([$gid]);
             $targetSubs = $sStmt->fetchAll();
         } else {
             $rIds = array_map(fn($r) => (int)$r['id'], $pdo->query('SELECT id FROM users')->fetchAll());
-            $targetSubs = $subs;
+            $targetSubs = array_values(array_filter($subs, fn($s) => !isset($s['event_reminders']) || (int)$s['event_reminders'] === 1));
         }
 
         // Deliver into recipients' Mailboxes
