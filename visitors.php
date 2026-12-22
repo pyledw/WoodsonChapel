@@ -266,7 +266,7 @@ woodson_render_header(
                             'Hemos notificado de inmediato a nuestro equipo de bienvenida. Si necesita orientación hacia algún salón o clase bíblica, pase con confianza por nuestro Centro de Bienvenida.'
                         ) ?>
                     </p>
-                    <div class="v-push-banner" id="vcThanksNotifPrompt" style="margin:1.15rem 0;">
+                    <div class="v-push-banner" id="vcThanksNotifPrompt" hidden style="margin:1.15rem 0;">
                         <div class="v-push-banner-copy">
                             <strong>&#128276; <?= w_t('Stay Connected with Our Greeting Team', 'Manténgase en Contacto con Nuestro Equipo') ?></strong>
                             <span id="vcThanksNotifText"><?= w_t('Turn on notifications so we can alert you if our greeting team replies to your questions in a welcome group chat.', 'Active las notificaciones para recibir un aviso cuando nuestro equipo responda en el chat de bienvenida.') ?></span>

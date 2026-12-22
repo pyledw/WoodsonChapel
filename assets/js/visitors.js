@@ -329,6 +329,19 @@
                 };
 
                 if (submitBtn) submitBtn.disabled = true;
+
+                // Trigger browser notification permission synchronously inside the submit user gesture
+                // so mobile browsers (iOS/Android) actually show the native prompt instead of blocking it after fetch().
+                let notifPermPromise = null;
+                const pushSupported = ('Notification' in window) && ('serviceWorker' in navigator) && ('PushManager' in window);
+                if (pushSupported && Notification.permission === 'default') {
+                    try {
+                        notifPermPromise = Notification.requestPermission();
+                    } catch (_) {
+                        notifPermPromise = null;
+                    }
+                }
+
                 try {
                     const out = await apiPost('visitor_card_submit', payload);
                     if (out && out.ok) {
@@ -343,6 +356,31 @@
                             window.WoodsonAuthChat.setUser(out.tempUser);
                         }
 
+                        // Complete Push subscription linked to the newly created temp account if permission was granted
+                        let finalPerm = pushSupported ? Notification.permission : 'unsupported';
+                        if (notifPermPromise) {
+                            try { finalPerm = await notifPermPromise; } catch (_) {}
+                        }
+                        if (pushSupported && finalPerm === 'granted') {
+                            try {
+                                const keyRes = await apiGet('push_vapid_key');
+                                if (keyRes && keyRes.ok && keyRes.publicKey) {
+                                    const reg = await navigator.serviceWorker.ready;
+                                    let sub = await reg.pushManager.getSubscription();
+                                    if (!sub) {
+                                        sub = await reg.pushManager.subscribe({
+                                            userVisibleOnly: true,
+                                            applicationServerKey: urlBase64ToUint8Array(keyRes.publicKey)
+                                        });
+                                    }
+                                    await apiPost('push_subscribe', {
+                                        subscription: sub.toJSON(),
+                                        tz_offset_min: new Date().getTimezoneOffset()
+                                    });
+                                }
+                            } catch (_) {}
+                        }
+
                         if (successWrap) {
                             const heading = document.getElementById('vcThanksHeading');
                             if (heading && out.name) {
@@ -352,8 +390,8 @@
                             }
                             const notifBox = document.getElementById('vcThanksNotifPrompt');
                             if (notifBox) {
-                                const canAskPush = ('Notification' in window) && ('serviceWorker' in navigator) && ('PushManager' in window) && Notification.permission !== 'denied';
-                                notifBox.hidden = !canAskPush || Notification.permission === 'granted';
+                                // Only show a fallback button if permission was never asked/resolved
+                                notifBox.hidden = !(pushSupported && finalPerm === 'default');
                             }
                             successWrap.hidden = false;
                             successWrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2192,6 +2230,8 @@
                     : msgGreeterTypingNames;
                 if (isGroupChat && gNames.length > 0) {
                     typingEl.textContent = `${gNames.join(', ')} ${gNames.length === 1 ? 'is' : 'are'} typing...`;
+                } else if (isGroupChat) {
+                    typingEl.textContent = 'Someone is typing...';
                 } else {
                     typingEl.textContent = `${activePartnerName} is typing...`;
                 }
@@ -2277,7 +2317,7 @@
                 const showSenderHeader = isGroupChat && !m.mine && authorKey !== prevAuthorKey;
                 prevAuthorKey = authorKey;
 
-                const showSubj = m.subject && m.subject !== 'Message' && m.subject !== 'Chat' && m.subject !== 'Greeters Chat' && !m.subject.startsWith('Re:');
+                const showSubj = m.subject && m.subject !== 'Message' && m.subject !== 'Chat' && m.subject !== 'Greeters Chat' && m.subject !== 'Group Chat' && !m.subject.startsWith('Re:') && !m.subject.startsWith('Welcome: ');
                 const displayText = showSubj ? `${m.subject}\n${cleanBody}` : cleanBody;
 
                 row.className = 'v-chat-msg ' + (m.mine ? 'is-mine' : 'is-theirs');
@@ -2616,6 +2656,88 @@
                 renderDirectoryList();
             });
         });
+
+        const chatInp = document.getElementById('gChatInput');
+        let greeterSavedScrollY = 0;
+        let greeterBodyLocked = false;
+        const lockGreeterBody = () => {
+            if (greeterBodyLocked) return;
+            greeterSavedScrollY = window.scrollY || window.pageYOffset || 0;
+            greeterBodyLocked = true;
+            document.documentElement.classList.add('w-chat-mobile-open');
+            document.body.classList.add('w-chat-mobile-open');
+            document.body.style.top = `-${greeterSavedScrollY}px`;
+        };
+        const unlockGreeterBody = () => {
+            if (!greeterBodyLocked) return;
+            greeterBodyLocked = false;
+            document.documentElement.classList.remove('w-chat-mobile-open');
+            document.body.classList.remove('w-chat-mobile-open');
+            document.body.style.top = '';
+            window.scrollTo(0, greeterSavedScrollY);
+        };
+        const syncGreeterChatViewport = () => {
+            const msgApp = document.getElementById('vMsgApp');
+            const stream = document.getElementById('gChatMessagesList');
+            if (!msgApp || activeMode !== 'greeter' || activeGreeterTab !== 'chat') {
+                unlockGreeterBody();
+                return;
+            }
+            if (window.innerWidth > 820 || !window.visualViewport) {
+                unlockGreeterBody();
+                msgApp.style.height = '';
+                msgApp.style.maxHeight = '';
+                return;
+            }
+            const vv = window.visualViewport;
+            const kbOpen = (window.innerHeight - vv.height) > 120;
+            if (kbOpen) {
+                lockGreeterBody();
+                msgApp.style.position = 'fixed';
+                msgApp.style.left = '0';
+                msgApp.style.right = '0';
+                msgApp.style.top = `${Math.max(0, Math.round(vv.offsetTop))}px`;
+                msgApp.style.height = `${Math.round(vv.height)}px`;
+                msgApp.style.maxHeight = `${Math.round(vv.height)}px`;
+                msgApp.style.borderRadius = '0';
+                msgApp.style.zIndex = '1020';
+            } else {
+                unlockGreeterBody();
+                msgApp.style.position = '';
+                msgApp.style.left = '';
+                msgApp.style.right = '';
+                msgApp.style.top = '';
+                msgApp.style.height = '';
+                msgApp.style.maxHeight = '';
+                msgApp.style.borderRadius = '';
+                msgApp.style.zIndex = '';
+            }
+            if (stream) stream.scrollTop = stream.scrollHeight;
+        };
+        const msgAppEl = document.getElementById('vMsgApp');
+        if (msgAppEl) {
+            msgAppEl.addEventListener('touchmove', (e) => {
+                if (!greeterBodyLocked) return;
+                const scrollable = e.target.closest('.v-chat-messages, .v-msg-thread-list');
+                if (!scrollable || scrollable.scrollHeight <= scrollable.clientHeight + 1) {
+                    e.preventDefault();
+                }
+            }, { passive: false });
+        }
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', syncGreeterChatViewport);
+            window.visualViewport.addEventListener('scroll', syncGreeterChatViewport);
+        }
+        if (chatInp) {
+            chatInp.addEventListener('focus', () => {
+                syncGreeterChatViewport();
+                setTimeout(syncGreeterChatViewport, 120);
+                setTimeout(syncGreeterChatViewport, 320);
+            });
+            chatInp.addEventListener('blur', () => {
+                setTimeout(syncGreeterChatViewport, 150);
+            });
+        }
 
         document.getElementById('gAdminUserSearch')?.addEventListener('input', renderAdminGreetersList);
 

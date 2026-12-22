@@ -3020,6 +3020,86 @@
     // =========================================================================
     // ADMIN PANEL (pyledw ONLY: GROUPS, SCORE ADJUSTMENTS, USER DELETION)
     // =========================================================================
+    var adminMergeUsersCache = [];
+    window.__updateAdminMergePreview = function (usersList) {
+        if (Array.isArray(usersList)) adminMergeUsersCache = usersList;
+        var selA = document.getElementById('adminMergeUserA');
+        var selB = document.getElementById('adminMergeUserB');
+        var lblA = document.getElementById('adminMergePrimaryALabel');
+        var lblB = document.getElementById('adminMergePrimaryBLabel');
+        var radB = document.getElementById('adminMergePrimaryB');
+        var prev = document.getElementById('adminMergePreview');
+        if (!selA || !selB) return;
+        var idA = parseInt(selA.value || '0', 10);
+        var idB = parseInt(selB.value || '0', 10);
+        var uA = adminMergeUsersCache.filter(function (u) { return u.id === idA; })[0];
+        var uB = adminMergeUsersCache.filter(function (u) { return u.id === idB; })[0];
+        if (lblA) lblA.textContent = uA ? ('@' + uA.username + ' (' + uA.displayName + ')') : 'Account A';
+        if (lblB) lblB.textContent = uB ? ('@' + uB.username + ' (' + uB.displayName + ')') : 'Account B';
+        if (!prev) return;
+        if (!uA || !uB) {
+            prev.textContent = 'Select two different accounts to combine their XP, progress, messages, groups, and visitor links into one login.';
+            return;
+        }
+        if (uA.id === uB.id) {
+            prev.textContent = 'Please choose two different accounts.';
+            return;
+        }
+        var keepB = !!(radB && radB.checked);
+        var primary = keepB ? uB : uA;
+        var duplicate = keepB ? uA : uB;
+        prev.textContent = 'Will keep @' + primary.username + ' as the primary login, merge @' + duplicate.username + '’s progress, messages, groups, push subscriptions, and visitor links into it, and delete @' + duplicate.username + '.';
+    };
+
+    var adminMergeForm = document.getElementById('adminMergeUsersForm');
+    if (adminMergeForm) {
+        ['adminMergeUserA', 'adminMergeUserB', 'adminMergePrimaryA', 'adminMergePrimaryB'].forEach(function (id) {
+            var el = document.getElementById(id);
+            if (el) {
+                el.addEventListener('change', function () {
+                    window.__updateAdminMergePreview();
+                });
+            }
+        });
+        adminMergeForm.addEventListener('submit', function (e) {
+            e.preventDefault();
+            var selA = document.getElementById('adminMergeUserA');
+            var selB = document.getElementById('adminMergeUserB');
+            var radB = document.getElementById('adminMergePrimaryB');
+            var idA = parseInt(selA ? selA.value : '0', 10);
+            var idB = parseInt(selB ? selB.value : '0', 10);
+            if (!idA || !idB || idA === idB) {
+                setAdminStatus('Please choose two different accounts to merge.');
+                return;
+            }
+            var keepB = !!(radB && radB.checked);
+            var targetId = keepB ? idB : idA;
+            var sourceId = keepB ? idA : idB;
+            var uTarget = adminMergeUsersCache.filter(function (u) { return u.id === targetId; })[0];
+            var uSource = adminMergeUsersCache.filter(function (u) { return u.id === sourceId; })[0];
+            var tName = uTarget ? ('@' + uTarget.username) : ('#' + targetId);
+            var sName = uSource ? ('@' + uSource.username) : ('#' + sourceId);
+            if (!confirm('Merge ' + sName + ' INTO ' + tName + '?\n\n' + tName + ' will be kept as the primary login, and ' + sName + ' will be deleted.')) return;
+            fetch('api.php?action=admin_merge_users', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ source_user_id: sourceId, target_user_id: targetId })
+            }).then(function (r) { return r.json(); }).then(function (out) {
+                if (out && out.ok) {
+                    setAdminStatus('Merged ' + sName + ' into ' + tName + '.');
+                    if (selA) selA.value = '';
+                    if (selB) selB.value = '';
+                    window.__updateAdminMergePreview();
+                    loadAdminOverview();
+                    loadLeaderboard();
+                } else {
+                    setAdminStatus((out && out.error) || 'Could not merge accounts.');
+                }
+            });
+        });
+    }
+
     var adminCreateGroupForm = document.getElementById('adminCreateGroupForm');
     if (adminCreateGroupForm) {
         adminCreateGroupForm.addEventListener('submit', function (e) {
@@ -3145,6 +3225,34 @@
                 }
 
                 uList.innerHTML = '';
+                // Populate Merge Two Accounts dropdowns
+                var mergeSelA = document.getElementById('adminMergeUserA');
+                var mergeSelB = document.getElementById('adminMergeUserB');
+                var mergeLabelOf = function (u) {
+                    return u.displayName + ' (@' + u.username + (u.email ? (' · ' + u.email) : '') + ') — ' + u.xp + ' XP';
+                };
+                if (mergeSelA && mergeSelB) {
+                    var prevA = mergeSelA.value;
+                    var prevB = mergeSelB.value;
+                    mergeSelA.innerHTML = '<option value="">Select first account...</option>';
+                    mergeSelB.innerHTML = '<option value="">Select second account...</option>';
+                    users.forEach(function (u) {
+                        var oA = document.createElement('option');
+                        oA.value = String(u.id);
+                        oA.textContent = mergeLabelOf(u);
+                        mergeSelA.appendChild(oA);
+                        var oB = document.createElement('option');
+                        oB.value = String(u.id);
+                        oB.textContent = mergeLabelOf(u);
+                        mergeSelB.appendChild(oB);
+                    });
+                    mergeSelA.value = prevA;
+                    mergeSelB.value = prevB;
+                    if (typeof window.__updateAdminMergePreview === 'function') {
+                        window.__updateAdminMergePreview(users);
+                    }
+                }
+
                 users.forEach(function (u) {
                     var row = document.createElement('div');
                     row.className = 'admin-row';
@@ -3165,7 +3273,7 @@
                             '<div style="display:flex; gap:0.35rem; align-items:center; flex-wrap:wrap;">' +
                                 '<button type="button" class="admin-mini-btn" data-toggle-greeter="1">' + greeterBtnLabel + '</button>' +
                                 '<button type="button" class="admin-mini-btn" data-toggle-admin="1">' + (u.isAdmin ? '&#9733; Admin' : '+ Make Admin') + '</button>' +
-                                (isSelf ? '' : '<button type="button" class="admin-mini-btn" data-merge="1">Merge Into Me</button>') +
+                                (isSelf ? '' : '<button type="button" class="admin-mini-btn" data-merge="1">Merge...</button>') +
                                 (isSelf ? '' : '<button type="button" class="admin-mini-btn is-danger" data-del="1">Delete</button>') +
                             '</div>' +
                         '</div>' +
@@ -3179,21 +3287,20 @@
                     var mergeBtn = row.querySelector('[data-merge]');
                     if (mergeBtn) {
                         mergeBtn.addEventListener('click', function () {
-                            if (!confirm('Merge @' + u.username + ' into your account (@' + authUser.username + ') and delete the duplicate?')) return;
-                            fetch('api.php?action=admin_merge_users', {
-                                method: 'POST',
-                                credentials: 'same-origin',
-                                headers: { 'Content-Type': 'application/json' },
-                                body: JSON.stringify({ source_user_id: u.id, target_user_id: authUser.id })
-                            }).then(function (r) { return r.json(); }).then(function (out) {
-                                if (out && out.ok) {
-                                    setAdminStatus('Merged @' + u.username + ' into @' + authUser.username + '.');
-                                    loadAdminOverview();
-                                    loadLeaderboard();
-                                } else {
-                                    setAdminStatus((out && out.error) || 'Could not merge accounts.');
+                            var selA = document.getElementById('adminMergeUserA');
+                            var selB = document.getElementById('adminMergeUserB');
+                            var form = document.getElementById('adminMergeUsersForm');
+                            if (selA && selB) {
+                                selA.value = String(u.id);
+                                if (selB.value === String(u.id)) selB.value = '';
+                                if (typeof window.__updateAdminMergePreview === 'function') {
+                                    window.__updateAdminMergePreview(users);
                                 }
-                            });
+                                if (form) {
+                                    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                                }
+                                selB.focus();
+                            }
                         });
                     }
 
@@ -3554,6 +3661,7 @@
             if (threadsLabel) threadsLabel.hidden = true;
             listEl.hidden = true;
             threadView.hidden = false;
+            syncChatViewportHeight();
 
             var partnerEl = document.getElementById('chatThreadPartner');
             var visitorPortalLink = document.getElementById('chatOpenVisitorsLink');
@@ -3587,7 +3695,7 @@
                         var b = document.createElement('div');
                         b.className = 'chat-bubble ' + (isSystemCard ? 'is-system-card' : (m.mine ? 'is-mine' : 'is-theirs'));
                         var dt = m.createdAt ? new Date(m.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-                        var showSubj = m.subject && m.subject !== 'Message' && m.subject !== 'Chat' && m.subject !== 'Greeters Chat' && m.subject.indexOf('Re:') !== 0;
+                        var showSubj = m.subject && m.subject !== 'Message' && m.subject !== 'Chat' && m.subject !== 'Greeters Chat' && m.subject !== 'Group Chat' && m.subject.indexOf('Re:') !== 0 && m.subject.indexOf('Welcome: ') !== 0;
                         var rawText = showSubj ? (m.subject + '\n' + m.body) : m.body;
 
                         var visitorMatch = String(rawText || '').match(/\s*\[visitor:#(\d+)\]\s*$/);
@@ -3642,8 +3750,14 @@
             var typingEl = document.getElementById('chatTypingIndicator');
             if (typingEl) {
                 var isTyping = mailboxTypingIds.indexOf(activeChatPartnerId) !== -1;
-                if (activeChatPartnerId === -1 && mailboxGreeterTypingNames.length > 0) {
-                    typingEl.textContent = mailboxGreeterTypingNames.join(', ') + (mailboxGreeterTypingNames.length === 1 ? ' is typing...' : ' are typing...');
+                var isGrpChat = (activeChatPartnerId === -1 || activeChatPartnerId <= -1001);
+                var gTypeNames = activeChatPartnerId <= -1001
+                    ? (mailboxGroupTypingNames[String(activeChatPartnerId)] || [])
+                    : mailboxGreeterTypingNames;
+                if (isGrpChat && gTypeNames.length > 0) {
+                    typingEl.textContent = gTypeNames.join(', ') + (gTypeNames.length === 1 ? ' is typing...' : ' are typing...');
+                } else if (isGrpChat) {
+                    typingEl.textContent = 'Someone is typing...';
                 } else {
                     typingEl.textContent = (thread ? thread.partnerName : activeChatPartnerName) + ' is typing...';
                 }
@@ -3667,7 +3781,7 @@
         if (showArchBtn) showArchBtn.classList.toggle('is-active', mailboxShowArchived);
 
         if (threadView) threadView.hidden = true;
-        if (composeCard) composeCard.hidden = false;
+        syncChatViewportHeight();
         if (threadsLabel) threadsLabel.hidden = false;
         listEl.hidden = false;
         listEl.innerHTML = '';
@@ -3683,32 +3797,52 @@
         if (visibleThreads.length === 0) {
             listEl.innerHTML = mailboxShowArchived
                 ? '<p class="leaderboard-empty">No archived conversations.</p>'
-                : '<p class="leaderboard-empty">No conversations yet — start a chat above!</p>';
+                : '<p class="leaderboard-empty">No conversations yet — tap <strong>New Chat</strong> to start texting!</p>';
             return;
         }
 
         visibleThreads.forEach(function (t) {
             var last = t.messages[t.messages.length - 1];
+            var isGrp = (t.partnerId === -1 || t.partnerId <= -1001);
+            var isVisGrp = (t.partnerId <= -1001);
             var card = document.createElement('article');
-            card.className = 'mail-item mail-thread-row' + (t.unread > 0 ? ' is-unread' : '');
-            var dtStr = last && last.createdAt ? new Date(last.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+            card.className = 'msg-row-card' + (t.unread > 0 ? ' is-unread' : '');
+            var dtStr = '';
+            if (last && last.createdAt) {
+                var d = new Date(last.createdAt);
+                var sameDay = d.toDateString() === new Date().toDateString();
+                dtStr = sameDay
+                    ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+                    : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+            }
             var preview = '';
             if (last) {
                 var cleanLastBody = String(last.body || '').replace(/\s*\[visitor:#\d+\]\s*$/, '');
-                var prefix = last.mine ? 'You: ' : ((t.partnerId === -1 && last.authorName) ? (last.authorName + ': ') : '');
+                var prefix = last.mine ? 'You: ' : ((isGrp && last.authorName) ? (last.authorName + ': ') : '');
                 preview = prefix + cleanLastBody;
             } else if (t.partnerId === -1) {
-                preview = 'Unified team chat & live Connection Card alerts';
+                preview = 'Team chat & live Connection Card alerts';
+            } else if (isVisGrp) {
+                preview = 'Group chat with greeting team';
             }
-            var titlePrefix = t.partnerId === -1 ? '&#128075; ' : '';
-            var groupTag = t.partnerId === -1 ? ' <span class="pill-tag" style="background:var(--bg-app);color:var(--navy);">Team</span>' : '';
+            var initials = String(t.partnerName || '?').trim().split(/\s+/).map(function (w) { return w[0] || ''; }).join('').slice(0, 2).toUpperCase() || '?';
+            var avatarContent = isVisGrp ? '&#128101;' : (t.partnerId === -1 ? '&#128075;' : escapeHtml(initials));
             card.innerHTML =
-                '<div class="mail-item-head">' +
-                    '<strong>' + titlePrefix + escapeHtml(t.partnerName) + groupTag + (t.unread > 0 ? ' <span class="pill-tag">' + t.unread + ' New</span>' : '') + '</strong>' +
-                    '<small style="color:var(--ink-soft);">' + escapeHtml(dtStr) + '</small>' +
-                '</div>' +
-                '<p class="mail-item-body" style="margin:0.35rem 0 0;">' + escapeHtml(preview.length > 90 ? (preview.slice(0, 87) + '...') : preview) + '</p>';
+                '<div class="msg-row-avatar' + (isGrp ? ' is-group' : '') + '">' + avatarContent + '</div>' +
+                '<div class="msg-row-content">' +
+                    '<div class="msg-row-top">' +
+                        '<span class="msg-row-name">' + escapeHtml(t.partnerName) + '</span>' +
+                        '<span class="msg-row-time">' + escapeHtml(dtStr) + '</span>' +
+                    '</div>' +
+                    '<div class="msg-row-bottom">' +
+                        '<span class="msg-row-preview">' + escapeHtml(preview) + '</span>' +
+                        (t.unread > 0 ? '<span class="msg-unread-dot">' + t.unread + '</span>' : '') +
+                    '</div>' +
+                '</div>';
             card.addEventListener('click', function () {
+                if (composeCard) composeCard.hidden = true;
+                var newBtn = document.getElementById('mailNewChatBtn');
+                if (newBtn) newBtn.setAttribute('aria-expanded', 'false');
                 openChatThread(t.partnerId, t.partnerName);
             });
             listEl.appendChild(card);
@@ -3801,10 +3935,31 @@
     }
 
     var chatReplyInput = document.getElementById('chatReplyInput');
+    var chatSavedScrollY = 0;
+    var chatBodyLocked = false;
+    function setChatBodyLock(locked) {
+        if (locked && !chatBodyLocked) {
+            chatSavedScrollY = window.scrollY || window.pageYOffset || 0;
+            chatBodyLocked = true;
+            document.documentElement.classList.add('chat-overlay-open');
+            document.body.classList.add('chat-overlay-open');
+            document.body.style.top = '-' + chatSavedScrollY + 'px';
+        } else if (!locked && chatBodyLocked) {
+            chatBodyLocked = false;
+            document.documentElement.classList.remove('chat-overlay-open');
+            document.body.classList.remove('chat-overlay-open');
+            document.body.style.top = '';
+            window.scrollTo(0, chatSavedScrollY);
+        }
+    }
     function syncChatViewportHeight() {
         var threadView = document.getElementById('chatThreadView');
         var bubblesEl = document.getElementById('chatBubblesList');
-        if (!threadView || threadView.hidden) return;
+        if (!threadView || threadView.hidden) {
+            setChatBodyLock(false);
+            return;
+        }
+        setChatBodyLock(true);
         if (window.visualViewport) {
             threadView.style.height = window.visualViewport.height + 'px';
             threadView.style.top = window.visualViewport.offsetTop + 'px';
@@ -3813,6 +3968,15 @@
         if (bubblesEl) {
             bubblesEl.scrollTop = bubblesEl.scrollHeight;
         }
+    }
+    var chatThreadCardEl = document.getElementById('chatThreadView');
+    if (chatThreadCardEl) {
+        chatThreadCardEl.addEventListener('touchmove', function (e) {
+            var scrollable = e.target.closest ? e.target.closest('.chat-bubbles') : null;
+            if (!scrollable || scrollable.scrollHeight <= scrollable.clientHeight + 1) {
+                e.preventDefault();
+            }
+        }, { passive: false });
     }
     if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', syncChatViewportHeight);
@@ -3911,6 +4075,74 @@
                 }
                 renderMailboxList();
             });
+    }
+
+    function renderQuickUserPicker(query) {
+        var box = document.getElementById('mailQuickUsers');
+        if (!box) return;
+        var q = String(query || '').trim().toLowerCase();
+        var matches = (mailboxUsersCache || []).filter(function (u) {
+            if (!q) return true;
+            return String(u.name || '').toLowerCase().indexOf(q) !== -1
+                || String(u.username || '').toLowerCase().indexOf(q) !== -1;
+        }).slice(0, 12);
+        box.innerHTML = '';
+        matches.forEach(function (u) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'msg-quick-user-btn';
+            var isGrp = (u.id === -1 || u.id <= -1001);
+            var initials = String(u.name || '?').trim().split(/\s+/).map(function (w) { return w[0] || ''; }).join('').slice(0, 2).toUpperCase() || '?';
+            btn.innerHTML =
+                '<span class="msg-row-avatar' + (isGrp ? ' is-group' : '') + '" style="width:32px;height:32px;font-size:0.78rem;">' + (isGrp ? '&#128075;' : escapeHtml(initials)) + '</span>' +
+                '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>' + escapeHtml(u.name) + '</strong>' + (u.username ? ' <small style="color:var(--ink-soft);">@' + escapeHtml(u.username) + '</small>' : '') + '</span>';
+            btn.addEventListener('click', function () {
+                var cCard = document.getElementById('mailComposeCard');
+                var nBtn = document.getElementById('mailNewChatBtn');
+                var recIn = document.getElementById('mailRecipientInput');
+                if (cCard) cCard.hidden = true;
+                if (nBtn) nBtn.setAttribute('aria-expanded', 'false');
+                if (recIn) recIn.value = '';
+                openChatThread(u.id, u.name);
+                setTimeout(function () {
+                    var rInp = document.getElementById('chatReplyInput');
+                    if (rInp) rInp.focus();
+                }, 60);
+            });
+            box.appendChild(btn);
+        });
+    }
+
+    var mailNewChatBtn = document.getElementById('mailNewChatBtn');
+    var mailCancelComposeBtn = document.getElementById('mailCancelComposeBtn');
+    var mailRecFilterInput = document.getElementById('mailRecipientInput');
+    if (mailNewChatBtn) {
+        mailNewChatBtn.addEventListener('click', function () {
+            var cCard = document.getElementById('mailComposeCard');
+            if (!cCard) return;
+            var willOpen = cCard.hidden;
+            cCard.hidden = !willOpen;
+            mailNewChatBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+            if (willOpen) {
+                renderQuickUserPicker('');
+                if (mailRecFilterInput) {
+                    mailRecFilterInput.value = '';
+                    mailRecFilterInput.focus();
+                }
+            }
+        });
+    }
+    if (mailCancelComposeBtn) {
+        mailCancelComposeBtn.addEventListener('click', function () {
+            var cCard = document.getElementById('mailComposeCard');
+            if (cCard) cCard.hidden = true;
+            if (mailNewChatBtn) mailNewChatBtn.setAttribute('aria-expanded', 'false');
+        });
+    }
+    if (mailRecFilterInput) {
+        mailRecFilterInput.addEventListener('input', function () {
+            renderQuickUserPicker(mailRecFilterInput.value);
+        });
     }
 
     var mailSendForm = document.getElementById('mailSendForm');

@@ -873,6 +873,57 @@
         });
     }
 
+    let savedScrollY = 0;
+    let bodyScrollLocked = false;
+
+    function lockBodyScroll() {
+        if (bodyScrollLocked) return;
+        savedScrollY = window.scrollY || window.pageYOffset || 0;
+        bodyScrollLocked = true;
+        document.documentElement.classList.add('w-chat-mobile-open');
+        document.body.classList.add('w-chat-mobile-open');
+        document.body.style.top = `-${savedScrollY}px`;
+    }
+
+    function unlockBodyScroll() {
+        if (!bodyScrollLocked) return;
+        bodyScrollLocked = false;
+        document.documentElement.classList.remove('w-chat-mobile-open');
+        document.body.classList.remove('w-chat-mobile-open');
+        document.body.style.top = '';
+        window.scrollTo(0, savedScrollY);
+    }
+
+    function syncMobileChatViewport() {
+        const win = document.getElementById('wChatWindow');
+        const bubbles = document.getElementById('wChatBubbles');
+        const isMobile = window.innerWidth <= 780;
+        if (!win || !isWindowOpen || !isMobile) {
+            unlockBodyScroll();
+            if (win) {
+                win.style.top = '';
+                win.style.bottom = '';
+                win.style.height = '';
+                win.style.maxHeight = '';
+                win.classList.remove('is-keyboard-open');
+            }
+            return;
+        }
+        lockBodyScroll();
+        if (window.visualViewport) {
+            const vv = window.visualViewport;
+            const kbOpen = (window.innerHeight - vv.height) > 120;
+            win.style.top = `${Math.max(0, Math.round(vv.offsetTop))}px`;
+            win.style.bottom = 'auto';
+            win.style.height = `${Math.round(vv.height)}px`;
+            win.style.maxHeight = `${Math.round(vv.height)}px`;
+            win.classList.toggle('is-keyboard-open', kbOpen);
+        }
+        if (bubbles && activePane === 'thread') {
+            bubbles.scrollTop = bubbles.scrollHeight;
+        }
+    }
+
     function setChatWindowOpen(open) {
         isWindowOpen = !!open;
         const win = document.getElementById('wChatWindow');
@@ -883,8 +934,12 @@
         if (isWindowOpen && preview) preview.hidden = true;
         persistChatSessionState();
         renderChatDock();
+        syncMobileChatViewport();
         if (isWindowOpen && activePane === 'thread') {
-            setTimeout(() => document.getElementById('wChatReplyInput')?.focus(), 50);
+            setTimeout(() => {
+                document.getElementById('wChatReplyInput')?.focus();
+                syncMobileChatViewport();
+            }, 60);
         }
     }
 
@@ -1116,6 +1171,8 @@
                     : greeterTypingNames;
                 if (isGroup && gNames.length > 0) {
                     typingEl.textContent = `${gNames.join(', ')} ${gNames.length === 1 ? 'is' : 'are'} typing...`;
+                } else if (isGroup) {
+                    typingEl.textContent = 'Someone is typing...';
                 } else {
                     typingEl.textContent = `${activePartnerName} is typing...`;
                 }
@@ -1184,7 +1241,7 @@
                 const showSender = isGroup && !m.mine && authorKey !== prevAuthorKey;
                 prevAuthorKey = authorKey;
 
-                const showSubj = m.subject && m.subject !== 'Message' && m.subject !== 'Chat' && m.subject !== 'Greeters Chat' && !m.subject.startsWith('Re:');
+                const showSubj = m.subject && m.subject !== 'Message' && m.subject !== 'Chat' && m.subject !== 'Greeters Chat' && m.subject !== 'Group Chat' && !m.subject.startsWith('Re:') && !m.subject.startsWith('Welcome: ');
                 const displayText = showSubj ? `${m.subject}\n${cleanBody}` : cleanBody;
 
                 row.className = 'v-chat-msg ' + (m.mine ? 'is-mine' : 'is-theirs');
@@ -1312,6 +1369,14 @@
         const sendBtn = document.getElementById('wChatSendBtn');
 
         if (replyInp) {
+            replyInp.addEventListener('focus', () => {
+                syncMobileChatViewport();
+                setTimeout(syncMobileChatViewport, 120);
+                setTimeout(syncMobileChatViewport, 320);
+            });
+            replyInp.addEventListener('blur', () => {
+                setTimeout(syncMobileChatViewport, 150);
+            });
             replyInp.addEventListener('input', () => {
                 if (!authUser || activePartnerId === null || activePartnerId === 0) return;
                 const now = Date.now();
@@ -1320,6 +1385,26 @@
                 apiPost('chat_typing', { partner_id: activePartnerId }).catch(() => {});
             });
         }
+
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', syncMobileChatViewport);
+            window.visualViewport.addEventListener('scroll', syncMobileChatViewport);
+        }
+        const chatWinEl = document.getElementById('wChatWindow');
+        if (chatWinEl) {
+            chatWinEl.addEventListener('touchmove', (e) => {
+                if (window.innerWidth > 780) return;
+                const scrollable = e.target.closest('.w-chat-bubbles, .w-chat-threads');
+                if (!scrollable) {
+                    e.preventDefault();
+                    return;
+                }
+                if (scrollable.scrollHeight <= scrollable.clientHeight + 1) {
+                    e.preventDefault();
+                }
+            }, { passive: false });
+        }
+        window.addEventListener('resize', syncMobileChatViewport);
 
         if (replyForm) {
             replyForm.addEventListener('submit', async (e) => {
@@ -1337,9 +1422,17 @@
                     });
                     if (out && out.ok) {
                         await refreshMessages();
-                    } else if (replyInp) {
-                        replyInp.value = body;
+                    } else {
+                        if (replyInp) replyInp.value = body;
+                        const typingEl = document.getElementById('wChatTypingBar');
+                        if (typingEl) {
+                            typingEl.textContent = (out && out.error) || 'Could not send message.';
+                            typingEl.hidden = false;
+                            setTimeout(() => { if (typingEl.textContent === ((out && out.error) || 'Could not send message.')) typingEl.hidden = true; }, 4000);
+                        }
                     }
+                } catch (_) {
+                    if (replyInp) replyInp.value = body;
                 } finally {
                     if (sendBtn) sendBtn.disabled = false;
                     replyInp?.focus();

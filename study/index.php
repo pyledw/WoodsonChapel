@@ -212,25 +212,32 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
             </section>
 
             <!-- TAB 4: MAILBOX -->
-            <section class="app-view" data-view="mailbox" aria-label="Mailbox">
-                <div class="section-hero-card">
-                    <div class="leaderboard-head-row">
-                        <div>
-                            <span class="banner-eyebrow">Community Messages</span>
-                            <h2 class="section-hero-title">Mailbox</h2>
-                            <p class="section-hero-sub" id="mailboxMeta">Read announcements and message anyone in the Woodson Chapel study community.</p>
-                        </div>
-                        <button type="button" class="text-btn" id="refreshMailboxBtn">&#8635; Refresh</button>
+            <section class="app-view" data-view="mailbox" aria-label="Messages">
+                <div class="msg-inbox-header">
+                    <div class="msg-inbox-title-wrap">
+                        <h2 class="msg-inbox-title">Messages</h2>
+                        <span class="msg-inbox-sub" id="mailboxMeta">Chat with the Woodson Chapel community.</span>
+                    </div>
+                    <div class="msg-inbox-actions">
+                        <button type="button" class="msg-icon-btn" id="refreshMailboxBtn" title="Refresh" aria-label="Refresh messages">&#8635;</button>
+                        <button type="button" class="msg-new-btn" id="mailNewChatBtn" aria-expanded="false" aria-controls="mailComposeCard">
+                            <span aria-hidden="true">&#9998;</span> New Chat
+                        </button>
                     </div>
                 </div>
 
-                <div class="mail-compose-card" id="mailComposeCard" style="margin-top:0.9rem;">
-                    <h3 class="admin-subhead">New Conversation</h3>
-                    <form id="mailSendForm" class="admin-push-form" style="margin-top:0.5rem;">
-                        <input type="text" id="mailRecipientInput" list="mailRecipientDatalist" autocomplete="off" required placeholder="To: start typing a name or @username...">
+                <!-- Collapsible New Chat Picker (opens when tapping New Chat) -->
+                <div class="mail-compose-card msg-compose-sheet" id="mailComposeCard" hidden>
+                    <div class="msg-compose-head">
+                        <h3 class="admin-subhead" style="margin:0;">New Message</h3>
+                        <button type="button" class="admin-mini-btn" id="mailCancelComposeBtn">Cancel</button>
+                    </div>
+                    <form id="mailSendForm" class="admin-push-form" style="margin-top:0.55rem;">
+                        <input type="text" id="mailRecipientInput" list="mailRecipientDatalist" autocomplete="off" placeholder="Search a name or @username...">
                         <datalist id="mailRecipientDatalist"></datalist>
-                        <textarea id="mailBodyInput" rows="2" maxlength="1000" required placeholder="Write a message..."></textarea>
-                        <button type="submit" class="btn-cta btn-cta-primary" id="mailSendBtn">Start Chat</button>
+                        <div class="msg-quick-users" id="mailQuickUsers"></div>
+                        <textarea id="mailBodyInput" rows="2" maxlength="1000" required placeholder="Type a message..." hidden></textarea>
+                        <button type="submit" class="btn-cta btn-cta-primary" id="mailSendBtn" hidden>Send Message</button>
                     </form>
                     <p class="admin-status" id="mailSendStatus" hidden style="margin-top:0.45rem;"></p>
                 </div>
@@ -259,7 +266,7 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
                         <button type="button" class="filter-pill" id="mailShowArchivedBtn">Archived <span id="mailArchivedCount" hidden>(0)</span></button>
                     </div>
                 </div>
-                <div class="mail-list" id="mailboxList" style="margin-top:0.5rem;">
+                <div class="mail-list msg-thread-list" id="mailboxList" style="margin-top:0.4rem;">
                     <p class="leaderboard-empty">Sign in to view and send messages.</p>
                 </div>
             </section>
@@ -434,6 +441,33 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
                                 <input type="datetime-local" id="adminPushScheduleAt">
                             </label>
                             <button type="submit" class="btn-cta btn-cta-primary">Send / Schedule Push</button>
+                        </form>
+
+                        <h3 class="admin-subhead" style="margin-top:1rem;">Merge Two Accounts</h3>
+                        <form id="adminMergeUsersForm" class="admin-push-form" style="margin-bottom:1rem; padding:0.75rem; border:1px solid var(--rule); border-radius:12px; background:var(--bg-app);">
+                            <label style="font-size:0.78rem; font-weight:700;">Account A
+                                <select id="adminMergeUserA" class="study-select" required style="margin-top:0.25rem;">
+                                    <option value="">Select first account...</option>
+                                </select>
+                            </label>
+                            <label style="font-size:0.78rem; font-weight:700;">Account B
+                                <select id="adminMergeUserB" class="study-select" required style="margin-top:0.25rem;">
+                                    <option value="">Select second account...</option>
+                                </select>
+                            </label>
+                            <div style="display:flex; flex-wrap:wrap; gap:0.75rem; font-size:0.82rem; align-items:center;">
+                                <strong>Primary login to keep:</strong>
+                                <label style="display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;">
+                                    <input type="radio" name="adminMergePrimary" id="adminMergePrimaryA" value="A" checked>
+                                    <span id="adminMergePrimaryALabel">Account A</span>
+                                </label>
+                                <label style="display:inline-flex; align-items:center; gap:0.3rem; cursor:pointer;">
+                                    <input type="radio" name="adminMergePrimary" id="adminMergePrimaryB" value="B">
+                                    <span id="adminMergePrimaryBLabel">Account B</span>
+                                </label>
+                            </div>
+                            <p id="adminMergePreview" style="margin:0; font-size:0.78rem; color:var(--ink-soft);">Select two different accounts to combine their XP, progress, messages, groups, and visitor links into one login.</p>
+                            <button type="submit" class="btn-cta btn-cta-primary" id="adminMergeSubmitBtn">Merge Accounts</button>
                         </form>
 
                         <h3 class="admin-subhead" style="margin-top:1rem;">Users &amp; Scores</h3>

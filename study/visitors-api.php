@@ -137,9 +137,9 @@ function woodson_get_greeter_push_subs(PDO $pdo, int $excludeUserId = 0, string 
           AND (
               u.is_greeter = 1
               OR u.is_admin = 1
-              OR lower(u.username) IN (\"pyledw\", \"pyledw@gmail.com\")
-              OR lower(u.email) = \"pyledw@gmail.com\"
-              OR lower(COALESCE(sg.name, \"\")) IN (\"greeters\", \"greeter\")
+              OR lower(u.username) IN ('pyledw', 'pyledw@gmail.com')
+              OR lower(u.email) = 'pyledw@gmail.com'
+              OR lower(COALESCE(sg.name, '')) IN ('greeters', 'greeter')
           )
     ");
     $stmt->execute([$excludeUserId]);
@@ -231,7 +231,15 @@ function woodson_ensure_visitor_temp_user(PDO $pdo, int $visitorId, string $full
     $now = date('c');
     $randHash = hash_password_secure(bin2hex(random_bytes(24)));
     $initProg = json_encode(default_progress(), JSON_UNESCAPED_UNICODE);
-    $initPrefs = json_encode(array_merge(default_notif_prefs(), ['daily' => false, 'service' => false, 'events' => true, 'messages' => true, 'pushWhenOpen' => true]), JSON_UNESCAPED_UNICODE);
+    $initPrefs = json_encode(array_merge(default_notif_prefs(), [
+        'daily' => false,
+        'service' => false,
+        'events' => false,
+        'messages' => true,
+        'greeterChat' => false,
+        'visitorCards' => false,
+        'pushWhenOpen' => false,
+    ]), JSON_UNESCAPED_UNICODE);
 
     $ins = $pdo->prepare('
         INSERT INTO users (username, email, display_name, password_hash, is_admin, is_greeter, is_temp, visitor_id, notif_prefs_json, progress_json, created_at, updated_at)
@@ -1394,21 +1402,27 @@ if (in_array($action, $greeterActions, true)) {
         $pdo->prepare('DELETE FROM chat_typing WHERE user_id = ? AND partner_id = ?')
             ->execute([$meId, WOODSON_GREETERS_CHAT_ID]);
 
+        $pushedDevices = 0;
         $subs = woodson_get_greeter_push_subs($pdo, $meId, 'greeter_chat_alerts');
         if ($subs) {
-            $preview = mb_strlen($body) > 100 ? (mb_substr($body, 0, 97) . '...') : $body;
-            woodson_send_push_batch(
-                $pdo,
-                $dataDir,
-                $subs,
-                'Greeters · ' . $meName,
-                $preview,
-                '/greeters#chat',
-                ['category' => 'greeters', 'partnerId' => WOODSON_GREETERS_CHAT_ID]
-            );
+            try {
+                $preview = mb_strlen($body) > 100 ? (mb_substr($body, 0, 97) . '...') : $body;
+                woodson_send_push_batch(
+                    $pdo,
+                    $dataDir,
+                    $subs,
+                    'Greeters · ' . $meName,
+                    $preview,
+                    '/greeters#chat',
+                    ['category' => 'greeters', 'partnerId' => WOODSON_GREETERS_CHAT_ID]
+                );
+                $pushedDevices = count($subs);
+            } catch (Throwable $e) {
+                // Never fail chat send due to a push delivery error
+            }
         }
 
-        respond(['ok' => true, 'messageId' => $msgId, 'pushedDevices' => count($subs)]);
+        respond(['ok' => true, 'messageId' => $msgId, 'pushedDevices' => $pushedDevices]);
     }
 
     // --- POST ?action=visitor_group_chat_create ---
@@ -1463,7 +1477,7 @@ if (in_array($action, $greeterActions, true)) {
             $pdo->prepare('
                 INSERT INTO messages (sender_id, sender_name, recipient_id, subject, body, is_read, created_at)
                 VALUES (?, ?, ?, ?, ?, 0, ?)
-            ')->execute([$meId, $meName, $threadId, $title, $initialMsg, $now]);
+            ')->execute([$meId, $meName, $threadId, 'Group Chat', $initialMsg, $now]);
             $msgId = (int)$pdo->lastInsertId();
 
             $pdo->prepare('
