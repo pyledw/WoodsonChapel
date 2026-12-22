@@ -218,10 +218,11 @@
             if (mRole) mRole.textContent = roleLabel;
             if (mVisLbl) {
                 const visLink = document.getElementById('wMenuVisitorsLink');
-                if (visLink) visLink.setAttribute('href', `${BASE_PATH}${isGreeter ? 'greeters.php' : 'visitors.php'}`);
-                mVisLbl.innerHTML = isGreeter
-                    ? `&#128075; ${isEs ? 'Portal de Recepción (/greeters)' : 'Greeter Portal (/greeters)'}`
-                    : `&#128203; ${isEs ? 'Tarjeta de Visitante' : 'Visitor Connection Card'}`;
+                if (visLink) {
+                    visLink.hidden = !isGreeter;
+                    visLink.setAttribute('href', `${BASE_PATH}greeters.php`);
+                }
+                mVisLbl.innerHTML = `&#128075; ${isEs ? 'Portal de Recepción' : 'Greeter Portal'}`;
             }
         }
 
@@ -1024,7 +1025,11 @@
         if (paneList) paneList.hidden = inThread;
         if (paneThread) paneThread.hidden = !inThread;
         if (backBtn) backBtn.hidden = !inThread;
-        if (newToggleBtn) newToggleBtn.hidden = inThread;
+        if (newToggleBtn) newToggleBtn.hidden = inThread || !!(authUser && authUser.isTemp);
+        if (authUser && authUser.isTemp) {
+            const nf = document.getElementById('wChatNewForm');
+            if (nf) nf.hidden = true;
+        }
         if (archiveBtn) {
             archiveBtn.hidden = !inThread;
             const isArch = !!(activeThread && activeThread.state === 'archived');
@@ -1278,8 +1283,8 @@
         document.getElementById('wChatMinimizeBtn')?.addEventListener('click', () => setChatWindowOpen(false));
         document.getElementById('wChatExpandFullBtn')?.addEventListener('click', () => {
             const target = (activePane === 'thread' && activePartnerId !== null)
-                ? `${BASE_PATH}study/?tab=mailbox&chat=${encodeURIComponent(String(activePartnerId))}`
-                : `${BASE_PATH}study/?tab=mailbox`;
+                ? `${BASE_PATH}messages.php?chat=${encodeURIComponent(String(activePartnerId))}`
+                : `${BASE_PATH}messages.php`;
             window.location.href = target;
         });
         document.getElementById('wChatLivePreviewClose')?.addEventListener('click', () => {

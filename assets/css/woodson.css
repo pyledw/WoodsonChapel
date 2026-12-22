@@ -2626,6 +2626,7 @@ body[data-theme="vespers"] .v-pill-btn.is-active {
     display: flex;
     flex-direction: column;
     min-width: 0;
+    min-height: 0;
     overflow: hidden;
 }
 
@@ -4695,4 +4696,94 @@ body.w-chat-mobile-open {
 .v-msg-action-icon.is-danger:hover {
     border-color: #b42318;
     color: #b42318;
+}
+
+/* Compact App Shell Header (Greeter Portal & Full-Screen Messages) */
+body.is-app-shell {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+}
+
+body.is-app-shell main {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.site-header.is-app-shell-header .header-inner {
+    min-height: 62px;
+    max-width: 100%;
+    padding-left: 1rem;
+    padding-right: 1rem;
+}
+
+.w-appshell-title {
+    font-weight: 700;
+    font-size: 0.96rem;
+    color: var(--ink-soft);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-right: auto;
+    padding-left: 0.75rem;
+    border-left: 1px solid var(--rule);
+}
+
+@media (max-width: 640px) {
+    .w-appshell-title {
+        display: none;
+    }
+}
+
+body.is-app-shell .v-greeter-section {
+    padding-top: 1rem;
+    padding-bottom: 1.5rem;
+}
+
+body.is-app-shell .v-msg-app {
+    height: calc(100dvh - 205px);
+    min-height: 440px;
+}
+
+/* Dedicated Full-Screen Messages Page (/messages.php) */
+body.is-fullmsg-page {
+    height: 100dvh;
+    overflow: hidden;
+}
+
+body.is-fullmsg-page main {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.w-fullmsg-wrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+}
+
+.w-fullmsg-wrap .v-msg-app {
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 0;
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    box-shadow: none;
+}
+
+.w-fullmsg-gate {
+    margin: auto;
+    max-width: 440px;
+    padding: 2rem;
+    text-align: center;
+}
+
+body.is-app-shell .theme-dock,
+body.is-fullmsg-page .w-chat-dock {
+    display: none !important;
 }

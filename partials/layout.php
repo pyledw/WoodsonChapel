@@ -12,7 +12,7 @@ function woodson_flag_svg(string $code): string {
     return '<svg viewBox="0 0 24 16" aria-hidden="true"><rect width="24" height="16" fill="#ffffff"/><rect width="24" height="2" y="0" fill="#b22234"/><rect width="24" height="2" y="4" fill="#b22234"/><rect width="24" height="2" y="8" fill="#b22234"/><rect width="24" height="2" y="12" fill="#b22234"/><rect width="10" height="8" fill="#3c3b6e"/></svg>';
 }
 
-function woodson_render_header(string $activePage = 'home', string $pageTitle = '', string $metaDescription = '', string $basePath = '', string $extraHeadHtml = ''): void {
+function woodson_render_header(string $activePage = 'home', string $pageTitle = '', string $metaDescription = '', string $basePath = '', string $extraHeadHtml = '', bool $appShell = false): void {
     global $WOODSON_SITE, $WOODSON_LANG;
     $isEs = ($WOODSON_LANG === 'es');
     $bp = $basePath;
@@ -105,7 +105,7 @@ function woodson_render_header(string $activePage = 'home', string $pageTitle = 
     <link rel="stylesheet" href="<?= $bp ?>assets/css/themes.css?v=<?= urlencode(WOODSON_VERSION) ?>">
     <?= $extraHeadHtml ?>
 </head>
-<body data-theme="limestone">
+<body data-theme="limestone"<?= $appShell ? ' class="is-app-shell' . ($activePage === 'messages' ? ' is-fullmsg-page' : '') . '"' : '' ?>>
     <script>
         (function(){
             var valid = ['limestone','sanctuary','journal','modern-civic','hearth','vespers'];
@@ -127,6 +127,7 @@ function woodson_render_header(string $activePage = 'home', string $pageTitle = 
     </script>
     <a class="skip-link" href="#main-content"><?= w_t('Skip to main content', 'Ir al contenido principal') ?></a>
 
+    <?php if (!$appShell): ?>
     <div class="top-bar">
         <div class="container top-bar-inner">
             <div class="next-service-callout">
@@ -142,14 +143,20 @@ function woodson_render_header(string $activePage = 'home', string $pageTitle = 
             </div>
         </div>
     </div>
+    <?php endif; ?>
 
-    <header class="site-header">
+    <header class="site-header<?= $appShell ? ' is-app-shell-header' : '' ?>">
         <div class="container header-inner">
             <a class="brand-logo" href="<?= $bp ?>index.php" aria-label="<?= htmlspecialchars($siteName) ?>">
                 <img class="logo-color" src="<?= $bp ?>assets/img/logo-color.png?v=2" alt="<?= htmlspecialchars($siteName) ?>" width="186" height="38">
                 <img class="logo-white" src="<?= $bp ?>assets/img/logo-white.png?v=2" alt="<?= htmlspecialchars($siteName) ?>" width="186" height="38">
             </a>
 
+            <?php if ($appShell): ?>
+                <div class="w-appshell-title">
+                    <?= htmlspecialchars($pageTitle !== '' ? $pageTitle : $siteName) ?>
+                </div>
+            <?php else: ?>
             <nav class="primary-nav" aria-label="<?= w_t('Main navigation', 'Navegación principal') ?>">
                 <?php foreach ($navItems as $key => $item): ?>
                     <a class="nav-link<?= $activePage === $key ? ' is-active' : '' ?>" href="<?= $item['href'] ?>"<?= $activePage === $key ? ' aria-current="page"' : '' ?>>
@@ -157,8 +164,10 @@ function woodson_render_header(string $activePage = 'home', string $pageTitle = 
                     </a>
                 <?php endforeach; ?>
             </nav>
+            <?php endif; ?>
 
             <div class="header-actions">
+                <?php if (!$appShell): ?>
                 <div class="lang-switch" role="group" aria-label="<?= w_t('Language', 'Idioma') ?>">
                     <a class="lang-btn<?= !$isEs ? ' is-active' : '' ?>" href="<?= htmlspecialchars(w_lang_url('en')) ?>" hreflang="en" title="English">
                         <?= woodson_flag_svg('en') ?><span>EN</span>
@@ -173,6 +182,7 @@ function woodson_render_header(string $activePage = 'home', string $pageTitle = 
                 <a class="btn btn-primary btn-sm btn-visit-top" href="<?= $bp ?>visit.php">
                     <?= w_t('Plan a Visit', 'Planee su Visita') ?>
                 </a>
+                <?php endif; ?>
 
                 <!-- Global Header Messages Button (visible whenever signed in) -->
                 <button type="button" class="w-hdr-msg-btn" id="wHeaderMsgBtn" hidden title="<?= w_t('Messages', 'Mensajes') ?>" aria-label="<?= w_t('Open messages', 'Abrir mensajes') ?>">
@@ -211,12 +221,17 @@ function woodson_render_header(string $activePage = 'home', string $pageTitle = 
                                 <span>&#128172; <?= w_t('Messages', 'Mensajes') ?></span>
                                 <span class="w-menu-unread-pill" id="wMenuMsgBadge" hidden>0</span>
                             </button>
-                            <a class="w-account-menu-item" id="wMenuVisitorsLink" href="<?= $bp ?>visitors.php">
-                                <span id="wMenuVisitorsLabel">&#128075; <?= w_t('Visitor Card & Greeters', 'Visitantes y Recepción') ?></span>
+                            <a class="w-account-menu-item" id="wMenuVisitorsLink" href="<?= $bp ?>greeters.php" hidden>
+                                <span id="wMenuVisitorsLabel">&#128075; <?= w_t('Greeter Portal', 'Portal de Recepción') ?></span>
                             </a>
                             <a class="w-account-menu-item" href="<?= $bp ?>study/">
                                 <span>&#128214; <?= w_t('Bible Basics Study Game', 'Juego de Estudio Bíblico') ?></span>
                             </a>
+                            <?php if ($appShell): ?>
+                            <a class="w-account-menu-item" href="<?= $bp ?>index.php">
+                                <span>&#127968; <?= w_t('Back to Woodson Website', 'Volver al Sitio Principal') ?></span>
+                            </a>
+                            <?php endif; ?>
                             <button type="button" class="w-account-menu-item" id="wMenuPushBtn" hidden>
                                 <span>&#128276; <?= w_t('Enable Push Notifications', 'Activar Notificaciones') ?></span>
                             </button>
@@ -300,13 +315,14 @@ function woodson_render_header(string $activePage = 'home', string $pageTitle = 
     <?php
 }
 
-function woodson_render_footer(string $basePath = '', string $extraScriptsHtml = ''): void {
+function woodson_render_footer(string $basePath = '', string $extraScriptsHtml = '', bool $appShell = false): void {
     global $WOODSON_SITE;
     $bp = $basePath;
     $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
     ?>
     </main>
 
+    <?php if (!$appShell): ?>
     <footer class="site-footer">
         <div class="container">
             <div class="footer-grid">
@@ -382,6 +398,7 @@ function woodson_render_footer(string $basePath = '', string $extraScriptsHtml =
             </div>
         </div>
     </footer>
+    <?php endif; ?>
 
     <!-- Dismissible Floating Layout & Theme Switcher -->
     <aside class="theme-dock" id="woodsonThemeDock" aria-label="<?= w_t('Demo layout and theme switcher', 'Selector de diseño y tema') ?>">

@@ -3782,6 +3782,10 @@
 
         if (threadView) threadView.hidden = true;
         syncChatViewportHeight();
+        var isTempGuest = !!(authUser && authUser.isTemp);
+        var mailNewBtnEl = document.getElementById('mailNewChatBtn');
+        if (mailNewBtnEl) mailNewBtnEl.hidden = isTempGuest;
+        if (isTempGuest && composeCard) composeCard.hidden = true;
         if (threadsLabel) threadsLabel.hidden = false;
         listEl.hidden = false;
         listEl.innerHTML = '';

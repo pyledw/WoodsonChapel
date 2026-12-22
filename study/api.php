@@ -1338,15 +1338,27 @@ if ($action === 'messages_list') {
         }
     }
 
-    $sentStmt = $pdo->prepare('
-        SELECT m.id, m.recipient_id, u.display_name AS recipient_name, m.subject, m.body, m.created_at
-        FROM messages m
-        LEFT JOIN users u ON u.id = m.recipient_id
-        WHERE m.sender_id = ? AND (m.recipient_id > 0 OR (? = 1 AND m.recipient_id = ?))
-        ORDER BY m.id DESC
-        LIMIT 150
-    ');
-    $sentStmt->execute([$meId, $meIsGreeter ? 1 : 0, WOODSON_GREETERS_CHAT_ID]);
+    if ($meIsGreeter) {
+        $sentStmt = $pdo->prepare('
+            SELECT m.id, m.recipient_id, u.display_name AS recipient_name, m.subject, m.body, m.created_at
+            FROM messages m
+            LEFT JOIN users u ON u.id = m.recipient_id
+            WHERE m.sender_id = ? AND (m.recipient_id > 0 OR m.recipient_id = ?)
+            ORDER BY m.id DESC
+            LIMIT 150
+        ');
+        $sentStmt->execute([$meId, WOODSON_GREETERS_CHAT_ID]);
+    } else {
+        $sentStmt = $pdo->prepare('
+            SELECT m.id, m.recipient_id, u.display_name AS recipient_name, m.subject, m.body, m.created_at
+            FROM messages m
+            LEFT JOIN users u ON u.id = m.recipient_id
+            WHERE m.sender_id = ? AND m.recipient_id > 0
+            ORDER BY m.id DESC
+            LIMIT 150
+        ');
+        $sentStmt->execute([$meId]);
+    }
     $sentMsgs = [];
     foreach ($sentStmt->fetchAll() as $sm) {
         $smid = (int)$sm['id'];
@@ -1467,21 +1479,24 @@ if ($action === 'messages_list') {
         }
     }
 
+    $meIsTemp = (int)($meRow['is_temp'] ?? 0) === 1;
     $users = [];
-    if ($meIsGreeter) {
-        $users[] = ['id' => WOODSON_GREETERS_CHAT_ID, 'username' => 'greeters', 'name' => 'Greeters Team Chat'];
-    }
-    foreach ($pdo->query('SELECT id, username, display_name, is_admin, is_greeter, is_temp, email FROM users ORDER BY display_name ASC')->fetchAll() as $u) {
-        if ((int)$u['id'] === $meId) continue;
-        // Hide other guests' temp accounts from non-greeters
-        if ((int)($u['is_temp'] ?? 0) === 1 && !$meIsGreeter) continue;
-        $users[] = [
-            'id' => (int)$u['id'],
-            'username' => (string)$u['username'],
-            'name' => (string)$u['display_name'],
-            'isGreeter' => is_greeter_row($u, $pdo),
-            'isTemp' => (int)($u['is_temp'] ?? 0) === 1,
-        ];
+    if (!$meIsTemp) {
+        if ($meIsGreeter) {
+            $users[] = ['id' => WOODSON_GREETERS_CHAT_ID, 'username' => 'greeters', 'name' => 'Greeters Team Chat'];
+        }
+        foreach ($pdo->query('SELECT id, username, display_name, is_admin, is_greeter, is_temp, email FROM users ORDER BY display_name ASC')->fetchAll() as $u) {
+            if ((int)$u['id'] === $meId) continue;
+            // Hide other guests' temp accounts from non-greeters
+            if ((int)($u['is_temp'] ?? 0) === 1 && !$meIsGreeter) continue;
+            $users[] = [
+                'id' => (int)$u['id'],
+                'username' => (string)$u['username'],
+                'name' => (string)$u['display_name'],
+                'isGreeter' => is_greeter_row($u, $pdo),
+                'isTemp' => (int)($u['is_temp'] ?? 0) === 1,
+            ];
+        }
     }
     // Only include archived state if there is actually a message visible for that partner
     $visiblePartners = [];
@@ -1669,6 +1684,14 @@ if ($action === 'message_send') {
     $rStmt->execute([$recipientId]);
     if (!$rStmt->fetch()) {
         respond(['ok' => false, 'error' => 'Recipient not found.'], 404);
+    }
+    // Guest (temp) accounts cannot initiate new DMs — only reply to people who have messaged them
+    if ((int)($meRow['is_temp'] ?? 0) === 1) {
+        $chkDm = $pdo->prepare('SELECT 1 FROM messages WHERE sender_id = ? AND recipient_id = ? LIMIT 1');
+        $chkDm->execute([$recipientId, (int)$meRow['id']]);
+        if (!$chkDm->fetchColumn()) {
+            respond(['ok' => false, 'error' => 'Guest accounts can only reply to existing conversations.'], 403);
+        }
     }
     $senderName = (string)$meRow['display_name'];
     $ins = $pdo->prepare('INSERT INTO messages (sender_id, sender_name, recipient_id, subject, body, is_read, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)');

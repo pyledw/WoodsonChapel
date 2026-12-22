@@ -5,12 +5,14 @@ $extraScripts = '<script src="assets/js/visitors.js?v=' . urlencode(WOODSON_VERS
 
 woodson_render_header(
     'greeters',
-    w_t('Greeter Portal & Visitor Directory', 'Portal de Bienvenida y Visitantes'),
+    w_t('Greeter Portal', 'Portal de Recepción'),
     w_t(
         'Internal Woodson Chapel Greeter Portal for welcoming visitors, tracking visits by date, managing threaded notes, and coordinating with the greeting team.',
         'Portal interno de recepción de Woodson Chapel para dar la bienvenida a visitantes, registrar visitas por fecha y coordinar con el equipo.'
     ),
-    ''
+    '',
+    '',
+    true
 );
 ?>
 
@@ -670,4 +672,4 @@ woodson_render_header(
 <div class="v-toast" id="vToast" hidden aria-live="polite"></div>
 
 <?php
-woodson_render_footer('', $extraScripts);
+woodson_render_footer('', $extraScripts, true);
