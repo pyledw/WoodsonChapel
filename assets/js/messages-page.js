@@ -352,7 +352,17 @@
         }
 
         await refresh();
-        setInterval(() => { if (!document.hidden) refresh(); }, 2500);
+        if (window.WoodsonChatCore && typeof window.WoodsonChatCore.createAdaptivePoller === 'function') {
+            window.WoodsonChatCore.createAdaptivePoller({
+                pollFn: async () => { await refresh(); return true; },
+                isEnabled: () => !!authUser,
+                isActive: () => true,
+                activeMs: 3500,
+                idleMs: 15000
+            });
+        } else {
+            setInterval(() => { if (!document.hidden) refresh(); }, 4000);
+        }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -396,13 +406,20 @@
                 await refresh();
             }
         });
-        document.getElementById('fmDeleteBtn')?.addEventListener('click', async () => {
+        const fmDelBtn = document.getElementById('fmDeleteBtn');
+        fmDelBtn?.addEventListener('click', () => {
             if (activePartnerId === null) return;
-            if (!confirm('Delete this conversation from your view?')) return;
-            const out = await apiPost('thread_delete', { partner_id: activePartnerId });
-            if (out && out.ok) {
-                activePartnerId = null;
-                await refresh();
+            const runDelete = async () => {
+                const out = await apiPost('thread_delete', { partner_id: activePartnerId });
+                if (out && out.ok) {
+                    activePartnerId = null;
+                    await refresh();
+                }
+            };
+            if (window.WoodsonChatCore && typeof window.WoodsonChatCore.twoTapConfirm === 'function') {
+                window.WoodsonChatCore.twoTapConfirm(fmDelBtn, 'Delete?', runDelete);
+            } else {
+                runDelete();
             }
         });
 
@@ -423,6 +440,16 @@
             const body = (replyInp?.value || '').trim();
             if (!body) return;
             if (replyInp) replyInp.value = '';
+            const streamEl = document.getElementById('fmMessagesStream');
+            let tempRow = null;
+            if (streamEl) {
+                tempRow = document.createElement('div');
+                tempRow.className = 'v-chat-row is-mine is-sending';
+                tempRow.innerHTML = '<div class="v-chat-bubble"><div class="v-chat-text"></div><span class="v-chat-meta">Sending…</span></div>';
+                tempRow.querySelector('.v-chat-text').textContent = body;
+                streamEl.appendChild(tempRow);
+                streamEl.scrollTop = streamEl.scrollHeight;
+            }
             try {
                 const out = await apiPost('message_send', {
                     recipient_id: activePartnerId,
@@ -430,12 +457,15 @@
                     body
                 });
                 if (out && out.ok) {
+                    lastStreamSig = '';
                     await refresh();
                 } else {
+                    if (tempRow) tempRow.remove();
                     if (replyInp) replyInp.value = body;
                     showNotice((out && out.error) || 'Could not send message.');
                 }
             } catch (_) {
+                if (tempRow) tempRow.remove();
                 if (replyInp) replyInp.value = body;
                 showNotice('Network error — could not send message.');
             }

@@ -4834,3 +4834,18 @@ body.is-app-shell .theme-dock,
 body.is-fullmsg-page .w-chat-dock {
     display: none !important;
 }
+
+.v-chat-row.is-sending .v-chat-bubble {
+    opacity: 0.68;
+}
+
+.is-confirm-armed {
+    background: #b42318 !important;
+    color: #fff !important;
+    border-color: #b42318 !important;
+    width: auto !important;
+    padding: 0 0.55rem !important;
+    font-size: 0.74rem !important;
+    font-weight: 700 !important;
+    border-radius: 999px !important;
+}

@@ -3189,6 +3189,16 @@ html, body {
     border-bottom-right-radius: 4px;
 }
 
+.chat-bubble.is-sending {
+    opacity: 0.68;
+}
+
+.admin-mini-btn.is-confirm-armed {
+    background: #b42318 !important;
+    color: #fff !important;
+    border-color: #b42318 !important;
+}
+
 .chat-bubble.is-theirs {
     align-self: flex-start;
     background: var(--bg-app);

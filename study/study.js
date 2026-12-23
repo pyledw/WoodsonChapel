@@ -3901,18 +3901,24 @@
     if (chatDeleteBtn) {
         chatDeleteBtn.addEventListener('click', function () {
             if (activeChatPartnerId === null) return;
-            if (!confirm('Delete conversation with ' + (activeChatPartnerName || 'this contact') + ' from your view? (New future messages will still arrive.)')) return;
-            fetch('api.php?action=thread_delete', {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ partner_id: activeChatPartnerId })
-            }).then(function (r) { return r.json(); }).then(function (res) {
-                if (res && res.ok) {
-                    activeChatPartnerId = null;
-                    loadMailbox();
-                }
-            });
+            var runDelete = function () {
+                fetch('api.php?action=thread_delete', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ partner_id: activeChatPartnerId })
+                }).then(function (r) { return r.json(); }).then(function (res) {
+                    if (res && res.ok) {
+                        activeChatPartnerId = null;
+                        loadMailbox();
+                    }
+                });
+            };
+            if (window.WoodsonChatCore && typeof window.WoodsonChatCore.twoTapConfirm === 'function') {
+                window.WoodsonChatCore.twoTapConfirm(chatDeleteBtn, 'Confirm Delete?', runDelete);
+            } else {
+                runDelete();
+            }
         });
     }
 
@@ -3925,6 +3931,20 @@
             var body = (inp ? inp.value : '').trim();
             if (!body) return;
             if (inp) inp.value = '';
+            // Optimistic outgoing bubble for instant feedback
+            var bubblesEl = document.getElementById('chatBubblesList');
+            var tempBubble = null;
+            if (bubblesEl) {
+                tempBubble = document.createElement('div');
+                tempBubble.className = 'chat-bubble is-mine is-sending';
+                tempBubble.textContent = body;
+                var mSpan = document.createElement('span');
+                mSpan.className = 'chat-bubble-meta';
+                mSpan.textContent = 'Sending…';
+                tempBubble.appendChild(mSpan);
+                bubblesEl.appendChild(tempBubble);
+                bubblesEl.scrollTop = bubblesEl.scrollHeight;
+            }
             fetch('api.php?action=message_send', {
                 method: 'POST',
                 credentials: 'same-origin',
@@ -3938,8 +3958,10 @@
             .then(function (r) { return r.json(); })
             .then(function (res) {
                 if (res && res.ok) {
+                    lastChatRenderSig = '';
                     loadMailbox();
                 } else {
+                    if (tempBubble) tempBubble.remove();
                     if (inp) inp.value = body;
                     var typingEl = document.getElementById('chatTypingIndicator');
                     if (typingEl) {
@@ -3951,6 +3973,7 @@
                 }
             })
             .catch(function () {
+                if (tempBubble) tempBubble.remove();
                 if (inp) inp.value = body;
                 var typingEl = document.getElementById('chatTypingIndicator');
                 if (typingEl) {
@@ -4037,11 +4060,27 @@
         });
     }
 
-    // Live polling every 2.5s when user is authenticated & page is visible
-    setInterval(function () {
-        if (!authUser || document.hidden) return;
-        loadMailbox();
-    }, 2500);
+    // Adaptive polling: 3.5s when Mailbox tab is open, 15s when on other tabs (plus instant push wakeups)
+    if (window.WoodsonChatCore && typeof window.WoodsonChatCore.createAdaptivePoller === 'function') {
+        window.WoodsonChatCore.createAdaptivePoller({
+            pollFn: function () {
+                loadMailbox();
+                return Promise.resolve(true);
+            },
+            isEnabled: function () { return !!authUser; },
+            isActive: function () {
+                var mb = document.querySelector('.app-view[data-view="mailbox"]');
+                return !!(mb && mb.classList.contains('is-active'));
+            },
+            activeMs: 3500,
+            idleMs: 15000
+        });
+    } else {
+        setInterval(function () {
+            if (!authUser || document.hidden) return;
+            loadMailbox();
+        }, 4000);
+    }
 
     function loadMailbox() {
         var listEl = document.getElementById('mailboxList');

@@ -59,7 +59,10 @@ function woodson_send_push_batch(PDO $pdo, string $dataDir, array $subRows, stri
         'urgency' => 'high',
     ];
 
-    $webPush = new \Minishlink\WebPush\WebPush($auth, $defaultOptions);
+    $webPush = new \Minishlink\WebPush\WebPush($auth, $defaultOptions, 5, [
+        'connect_timeout' => 3,
+        'timeout' => 5,
+    ]);
     $basePayloadData = array_merge([
         'title' => $title,
         'body' => $body,

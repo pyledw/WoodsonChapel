@@ -72,6 +72,12 @@ function get_db(string $dbFile): PDO {
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         ]);
         $pdo->exec('PRAGMA journal_mode = WAL;');
+        $pdo->exec('PRAGMA busy_timeout = 5000;');
+        $pdo->exec('PRAGMA synchronous = NORMAL;');
+        $schemaVersion = (int)$pdo->query('PRAGMA user_version')->fetchColumn();
+        if ($schemaVersion >= 2) {
+            return $pdo;
+        }
         $pdo->exec('
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -308,6 +314,12 @@ function get_db(string $dbFile): PDO {
             )
         ');
         $pdo->exec('CREATE INDEX IF NOT EXISTS idx_visitor_notes_vid ON visitor_notes(visitor_id)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_messages_recipient_id ON messages(recipient_id, id DESC)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_messages_sender_id ON messages(sender_id, id DESC)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_push_subs_user_id ON push_subscriptions(user_id)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_chat_typing_partner_upd ON chat_typing(partner_id, updated_at)');
+        $pdo->exec('CREATE INDEX IF NOT EXISTS idx_vgc_visitor_uid ON visitor_group_chats(visitor_user_id)');
+        $pdo->exec('PRAGMA user_version = 2');
         return $pdo;
     } catch (Throwable $e) {
         respond(['ok' => false, 'error' => 'Database initialization failed.'], 500);
@@ -569,6 +581,15 @@ function enforce_rate_limit(PDO $pdo, string $bucket, int $max, int $windowSec):
 }
 
 $action = $_GET['action'] ?? '';
+// Release PHP session file lock early on read-only GET endpoints so parallel requests don't queue
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && in_array($action, [
+    'me', 'messages_list', 'leaderboard', 'push_public_key', 'verse',
+    'greeter_dashboard', 'visitors_list', 'visitor_get', 'greeter_chat_list', 'admin_overview'
+], true)) {
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_write_close();
+    }
+}
 $input = [];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Same-origin CSRF defense-in-depth on all POST endpoints
@@ -1282,7 +1303,7 @@ if ($action === 'messages_list') {
     }
     if (in_array($reqSurface, ['website', 'study', 'greeters'], true)) {
         try {
-            $pdo->prepare('UPDATE push_subscriptions SET last_chat_surface = ? WHERE user_id = ?')->execute([$reqSurface, $meId]);
+            $pdo->prepare("UPDATE push_subscriptions SET last_chat_surface = ? WHERE user_id = ? AND COALESCE(last_chat_surface, '') != ?")->execute([$reqSurface, $meId, $reqSurface]);
         } catch (Throwable $e) {}
     }
 

@@ -664,6 +664,7 @@ $googleClientId = trim((string)(getenv('GOOGLE_CLIENT_ID') ?: ''));
     <script src="packs/pack-2000-b.js?v=<?= $v ?>"></script>
     <script src="packs/pack-2000-c.js?v=<?= $v ?>"></script>
     <script src="study-sermon-data.js?v=<?= $v ?>"></script>
+    <script src="../assets/js/chat-core.js?v=<?= $v ?>"></script>
     <script src="study.js?v=<?= $v ?>"></script>
     <script src="../assets/js/pwa-install.js?v=<?= $v ?>" defer></script>
     <script>

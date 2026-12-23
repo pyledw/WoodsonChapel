@@ -693,6 +693,7 @@ function woodson_render_footer(string $basePath = '', string $extraScriptsHtml =
     </aside>
 
     <script src="<?= $bp ?>assets/js/woodson.js?v=<?= urlencode(WOODSON_VERSION) ?>"></script>
+    <script src="<?= $bp ?>assets/js/chat-core.js?v=<?= urlencode(WOODSON_VERSION) ?>"></script>
     <script src="<?= $bp ?>assets/js/site-auth-chat.js?v=<?= urlencode(WOODSON_VERSION) ?>" data-base-path="<?= htmlspecialchars($bp, ENT_QUOTES, 'UTF-8') ?>"></script>
     <script src="<?= $bp ?>assets/js/pwa-install.js?v=<?= urlencode(WOODSON_VERSION) ?>" defer></script>
     <script>

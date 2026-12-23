@@ -2493,15 +2493,26 @@
             return;
         }
         loadMessaging();
+        if (window.WoodsonChatCore && typeof window.WoodsonChatCore.createAdaptivePoller === 'function') {
+            pollTimer = window.WoodsonChatCore.createAdaptivePoller({
+                pollFn: async () => { await loadMessaging(); return true; },
+                isEnabled: () => !!(authUser && (authUser.isGreeter || authUser.isAdmin)),
+                isActive: () => activeMode === 'greeter' && activeGreeterTab === 'chat',
+                activeMs: 3500,
+                idleMs: 15000
+            });
+            return;
+        }
         pollTimer = setInterval(() => {
             if (document.hidden || !authUser || !(authUser.isGreeter || authUser.isAdmin)) return;
             loadMessaging();
-        }, 2500);
+        }, 4000);
     }
 
     function stopLivePolling() {
         if (pollTimer) {
-            clearInterval(pollTimer);
+            if (typeof pollTimer.stop === 'function') pollTimer.stop();
+            else clearInterval(pollTimer);
             pollTimer = null;
         }
     }

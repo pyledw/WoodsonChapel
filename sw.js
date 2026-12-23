@@ -5,7 +5,7 @@
  * with cache fallback (including ignoreSearch for ?v= cache-busted assets) when offline.
  * Never caches /study/api.php.
  */
-const CACHE_NAME = 'woodson-pwa-v2026-12-22-16';
+const CACHE_NAME = 'woodson-pwa-v2026-12-22-17';
 const PRECACHE_URLS = [
     '/',
     '/index.php',
@@ -21,6 +21,7 @@ const PRECACHE_URLS = [
     '/assets/css/woodson.css',
     '/assets/css/themes.css',
     '/assets/js/woodson.js',
+    '/assets/js/chat-core.js',
     '/assets/js/site-auth-chat.js',
     '/assets/js/visitors.js',
     '/assets/js/pwa-install.js',

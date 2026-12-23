@@ -1334,18 +1334,24 @@
             }
         });
 
-        document.getElementById('wChatDeleteThreadBtn')?.addEventListener('click', async () => {
+        const delThreadBtn = document.getElementById('wChatDeleteThreadBtn');
+        delThreadBtn?.addEventListener('click', () => {
             if (activePartnerId === null) return;
-            const label = activePartnerName || 'this conversation';
-            if (!confirm(isEs ? `¿Eliminar la conversación con ${label} de su vista?` : `Delete conversation with ${label} from your view? (New future messages will still arrive.)`)) return;
-            const out = await apiPost('thread_delete', { partner_id: activePartnerId });
-            if (out && out.ok) {
-                activePane = 'list';
-                activePartnerId = null;
-                lastThreadsSig = '';
-                lastBubblesSig = '';
-                persistChatSessionState();
-                await refreshMessages();
+            const runDelete = async () => {
+                const out = await apiPost('thread_delete', { partner_id: activePartnerId });
+                if (out && out.ok) {
+                    activePane = 'list';
+                    activePartnerId = null;
+                    lastThreadsSig = '';
+                    lastBubblesSig = '';
+                    persistChatSessionState();
+                    await refreshMessages();
+                }
+            };
+            if (window.WoodsonChatCore && typeof window.WoodsonChatCore.twoTapConfirm === 'function') {
+                window.WoodsonChatCore.twoTapConfirm(delThreadBtn, isEs ? '¿Borrar?' : 'Delete?', runDelete);
+            } else {
+                runDelete();
             }
         });
 
@@ -1435,6 +1441,17 @@
                 if (!body) return;
                 if (replyInp) replyInp.value = '';
                 if (sendBtn) sendBtn.disabled = true;
+                // Optimistic outgoing bubble for instant feedback
+                const bubblesEl = document.getElementById('wChatBubbles');
+                let tempRow = null;
+                if (bubblesEl) {
+                    tempRow = document.createElement('div');
+                    tempRow.className = 'v-chat-row is-mine is-sending';
+                    tempRow.innerHTML = '<div class="v-chat-bubble"><div class="v-chat-text"></div><span class="v-chat-meta">Sending…</span></div>';
+                    tempRow.querySelector('.v-chat-text').textContent = body;
+                    bubblesEl.appendChild(tempRow);
+                    bubblesEl.scrollTop = bubblesEl.scrollHeight;
+                }
                 try {
                     const out = await apiPost('message_send', {
                         recipient_id: activePartnerId,
@@ -1442,8 +1459,10 @@
                         body
                     });
                     if (out && out.ok) {
+                        lastBubblesSig = '';
                         await refreshMessages();
                     } else {
+                        if (tempRow) tempRow.remove();
                         if (replyInp) replyInp.value = body;
                         const typingEl = document.getElementById('wChatTypingBar');
                         if (typingEl) {
@@ -1453,6 +1472,7 @@
                         }
                     }
                 } catch (err) {
+                    if (tempRow) tempRow.remove();
                     if (replyInp) replyInp.value = body;
                     const typingEl = document.getElementById('wChatTypingBar');
                     if (typingEl) {
@@ -1483,16 +1503,36 @@
         });
     }
 
+    let adaptivePoller = null;
+
     function startPolling() {
         stopPolling();
         refreshMessages();
+        if (window.WoodsonChatCore && typeof window.WoodsonChatCore.createAdaptivePoller === 'function') {
+            adaptivePoller = window.WoodsonChatCore.createAdaptivePoller({
+                pollFn: async () => {
+                    const r = await refreshMessages();
+                    return r !== null;
+                },
+                isEnabled: () => !!authUser,
+                isActive: () => (isWindowOpen && !dockSuppressed) || dockSuppressed,
+                activeMs: 3500,
+                idleMs: 15000,
+                maxBackoffMs: 30000
+            });
+            return;
+        }
         pollTimer = setInterval(() => {
             if (document.hidden || !authUser) return;
             refreshMessages();
-        }, 2500);
+        }, 4000);
     }
 
     function stopPolling() {
+        if (adaptivePoller) {
+            adaptivePoller.stop();
+            adaptivePoller = null;
+        }
         if (pollTimer) {
             clearInterval(pollTimer);
             pollTimer = null;
